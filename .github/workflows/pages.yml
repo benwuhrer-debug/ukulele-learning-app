@@ -25,10 +25,10 @@ jobs:
       - name: Get the app files
         uses: actions/checkout@v5
 
-      - name: Turn on GitHub Pages (first run only)
+      # GitHub Pages must be switched on once in Settings > Pages with
+      # "GitHub Actions" as the source. After that this step just reads the site address.
+      - name: Check GitHub Pages settings
         uses: actions/configure-pages@v5
-        with:
-          enablement: true
 
       - name: Bundle the site
         uses: actions/upload-pages-artifact@v4
