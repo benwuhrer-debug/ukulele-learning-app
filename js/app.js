@@ -1754,15 +1754,41 @@
     return found;
   }
 
+  let songFilter = "all"; // "all", "classic" or "modern"
+  const SONG_HINTS = {
+    all: "Classics you already know, plus modern originals written for this app in pop, island, indie and country styles.",
+    classic: "Public-domain favourites and traditional tunes you can sing straight away.",
+    modern: "Originals written for this app: fresh lyrics and modern pop chord loops you won't find anywhere else."
+  };
+
+  function songCollection(song) {
+    return song.collection === "modern" ? "modern" : "classic";
+  }
+
+  function songOriginLabel(song) {
+    return songCollection(song) === "modern" ? `Original · ${song.style}` : song.origin;
+  }
+
   function renderSongs() {
     const grid = $("#songGrid");
-    grid.innerHTML = SONGS.map((song, i) => {
+    const counts = { all: SONGS.length, classic: 0, modern: 0 };
+    SONGS.forEach((song) => { counts[songCollection(song)] += 1; });
+    $$("#songFilters [data-sfilter]").forEach((btn) => btn.classList.toggle("is-active", btn.dataset.sfilter === songFilter));
+    $$("#songFilters [data-scount]").forEach((el) => { el.textContent = counts[el.dataset.scount]; });
+    const hint = $("#songHint");
+    if (hint) hint.textContent = SONG_HINTS[songFilter] || "";
+    const list = SONGS.filter((song) => songFilter === "all" || songCollection(song) === songFilter);
+    if (!list.length) {
+      grid.innerHTML = `<div class="library-empty">No songs in this set yet. Try another filter.</div>`;
+      return;
+    }
+    grid.innerHTML = list.map((song, i) => {
       const chords = songChords(song);
       return `
         <button class="song-card" type="button" data-song="${song.id}" style="animation-delay:${Math.min(i * 45, 360)}ms">
           <span class="song-card-top">
             <span class="song-diff${song.difficulty === "Medium" ? " medium" : ""}">${song.difficulty}</span>
-            <span class="song-origin">${escapeHtml(song.origin)}</span>
+            <span class="song-origin">${escapeHtml(songOriginLabel(song))}</span>
           </span>
           <span class="song-title">${escapeHtml(song.title)}</span>
           <span class="song-chords">${chords.map((c) => `<i>${c}</i>`).join("")}</span>
@@ -1814,7 +1840,7 @@
         <header class="sheet-head">
           <div>
             <h2 class="sheet-title">${escapeHtml(song.title)}</h2>
-            <p class="sheet-meta">${escapeHtml(song.origin)} · ${song.difficulty} · ${chords.length} chord${chords.length === 1 ? "" : "s"}</p>
+            <p class="sheet-meta">${escapeHtml(song.origin)}${song.style ? ` · ${escapeHtml(song.style)}` : ""} · ${song.difficulty} · ${chords.length} chord${chords.length === 1 ? "" : "s"}</p>
           </div>
           <div class="sheet-chips" aria-label="Chords used in this song">
             ${chords.map((c) => `<button class="sheet-chip" type="button" data-hear-chord="${c}" title="Hear ${c}"><span aria-hidden="true">${chordSVG(byId[c], { labels: false })}</span>${c}</button>`).join("")}
@@ -1826,6 +1852,8 @@
         </div>
       </article>`;
 
+    const toolbar = $("#songToolbar");
+    if (toolbar) toolbar.hidden = true;
     $("#songGrid").hidden = true;
     sheet.hidden = false;
   }
@@ -1837,6 +1865,8 @@
     sheet.innerHTML = "";
     const grid = $("#songGrid");
     if (grid) grid.hidden = false;
+    const toolbar = $("#songToolbar");
+    if (toolbar) toolbar.hidden = false;
   }
 
   /* ------------------------------------------------------------------ TUNE view */
@@ -1903,11 +1933,11 @@
       toast(store.muted ? "Muted. The strings will wait." : "Sound on. Turn it up a little.");
     });
 
-    // filter
-    $$(".filter").forEach((btn) => {
+    // chord library filter
+    $$("#chordFilters .filter").forEach((btn) => {
       btn.addEventListener("click", () => {
         activeFilter = btn.dataset.filter;
-        $$(".filter").forEach((b) => b.classList.toggle("is-active", b === btn));
+        $$("#chordFilters .filter").forEach((b) => b.classList.toggle("is-active", b === btn));
         renderGrid();
       });
     });
@@ -2131,6 +2161,14 @@
         if (result && !result.hidden) closeResult();
         else closeSong();
       }
+    });
+
+    // song collection filter (classics vs modern originals)
+    $("#songFilters").addEventListener("click", (event) => {
+      const btn = event.target.closest("[data-sfilter]");
+      if (!btn) return;
+      songFilter = btn.dataset.sfilter;
+      renderSongs();
     });
 
     // songs grid

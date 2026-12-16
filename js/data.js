@@ -83,7 +83,10 @@ UKC.PROGRESSIONS = [
   { id: "bluesy", name: "Bluesy shuffle", desc: "Sevenths with swagger", chords: ["C7", "F", "C7", "G7"], bpm: 76 }
 ];
 
-/* Songs: [Chord] sits right before the word it lands on. Public domain tunes. */
+/* Songs: [Chord] sits right before the word it lands on.
+   "classic" entries are public-domain tunes and traditional songs.
+   "modern" entries are original songs written for this app in modern pop
+   styles (lyrics and chords are original, not copied chart songs). */
 UKC.SONGS = [
   {
     id: "twinkle", title: "Twinkle, Twinkle, Little Star", origin: "Traditional", difficulty: "Easy",
@@ -119,6 +122,217 @@ UKC.SONGS = [
       "[C]Happy birthday to you,",
       "[G7]Happy birthday to you,",
       "[C]Happy birthday dear [F]friend, [G7]happy birthday to [C]you."
+    ]
+  },
+  {
+    id: "phonelight", title: "Phone Light", origin: "Original for this app", style: "Bedroom pop", collection: "modern", difficulty: "Easy",
+    lines: [
+      "[C]Lights go off, the [G]kitchen's small,",
+      "[Am]Phone light on the [F]fridge and wall,",
+      "[C]Two left feet and [G]one good song,",
+      "[Am]Turn it up and [F]sing along.",
+      "",
+      "[C]Neighbors sleeping, [G]curtains drawn,",
+      "[Am]Barefoot sliding [F]on the floor,",
+      "[C]Every little [G]glow we've got,",
+      "[Am]Is more than enough to [F]light us up.",
+      "",
+      "[C]Hold your phone light [G]to the sky,",
+      "[Am]Dance like nobody's [F]watching tonight,",
+      "[C]Small little room, [G]big old sound,",
+      "[Am]Spin me slowly, [F]round and round.",
+      "[C]Hold your phone light [G]to the sky,",
+      "[Am]We don't need the [F]world to shine,",
+      "[C]You and me and [G]one small screen,",
+      "[Am]Best night that I've [F]ever seen.",
+      "",
+      "[Am]If the battery [F]runs out soon,",
+      "[C]We'll still have the [G]kitchen moon,",
+      "[Am]Swaying in the [F]dark a while,",
+      "[C]Nothing fancy, [G]just your smile.",
+      "",
+      "[C]Hold your phone light [G]to the sky,",
+      "[Am]We don't need the [F]world to shine,",
+      "[C]You and me and [G]one small screen,",
+      "[Am]Best night that I've [F]ever seen."
+    ]
+  },
+  {
+    id: "slowsunday", title: "Slow Sunday", origin: "Original for this app", style: "Island pop", collection: "modern", difficulty: "Easy",
+    lines: [
+      "[Am]Coffee getting [F]cold again,",
+      "[C]No one's in a [G]rush today,",
+      "[Am]Sun is spilling [F]on the floor,",
+      "[C]Let the morning [G]have its way.",
+      "",
+      "[Am]Radio in the [F]other room,",
+      "[C]Playing something [G]soft and slow,",
+      "[Am]Every worry's [F]at the door,",
+      "[C]Knocking softly, [G]told to go.",
+      "",
+      "[Am]Slow Sunday, [F]nowhere to be,",
+      "[C]Salt in the air and [G]sand on our feet,",
+      "[Am]Water is warm and the [F]radio's low,",
+      "[C]Stay in the hammock, [G]never go home.",
+      "[Am]Slow Sunday, [F]nowhere to be,",
+      "[C]You and the ukulele [G]next to me.",
+      "",
+      "[F]Let the clock [C]forget our names,",
+      "[G]Let the tide [Am]decide the plans,",
+      "[F]We can do it [C]all again,",
+      "[G]Next Slow Sunday, [Am]my best friend.",
+      "",
+      "[Am]Slow Sunday, [F]nowhere to be,",
+      "[C]Salt in the air and [G]sand on our feet,",
+      "[Am]Slow Sunday, [F]nowhere to be,",
+      "[C]You and the ukulele [G]next to me."
+    ]
+  },
+  {
+    id: "saints", title: "When the Saints Go Marching In", origin: "Traditional spiritual", difficulty: "Easy",
+    lines: [
+      "[C]Oh, when the saints go [F]marching [C]in,",
+      "Oh, when the saints go marching [G7]in,",
+      "Oh, [F]Lord, I want to [C]be in that [G7]number,",
+      "When the [C]saints go [G7]marching [C]in.",
+      "",
+      "[C]Oh, when the stars [F]begin to [C]fall,",
+      "Oh, when the stars [G7]begin to fall,",
+      "Oh, [F]Lord, I want to [C]be in that [G7]number,",
+      "When the [C]stars [G7]begin to [C]fall."
+    ]
+  },
+  {
+    id: "clementine", title: "Oh My Darling, Clementine", origin: "Percy Montrose", difficulty: "Easy",
+    lines: [
+      "[C]In a cavern, in a canyon,",
+      "[F]Excavating for a [C]mine,",
+      "Lived a [C]miner, forty-niner,",
+      "And his [G7]daughter [C]Clementine.",
+      "",
+      "[C]Oh my darling, [F]oh my darling,",
+      "[F]Oh my [C]darling, [G7]Clementine,",
+      "You are [C]lost and gone [F]forever,",
+      "[F]Dreadful [C]sorry, [G7]Clementine."
+    ]
+  },
+  {
+    id: "porchlight", title: "Porch Light", origin: "Original for this app", style: "Country pop", collection: "modern", difficulty: "Medium",
+    lines: [
+      "[D]Truck's been parked since [A]half past five,",
+      "[Em]Screen door slapping, [G]fireflies,",
+      "[D]Radio playing something [A]slow and sweet,",
+      "[Em]Dust on my boots and the [G]summer heat.",
+      "",
+      "[D]Leave the porch light [A]on for me,",
+      "[Em]I've been gone longer [G]than I meant to be,",
+      "[D]Every road I'm driving [A]on,",
+      "[Em]Leads me back to [G]where I belong.",
+      "[D]Leave the porch light [A]on for me,",
+      "[Em]Home is anywhere you're [G]waiting for me.",
+      "",
+      "[D]Mama's humming in the [A]kitchen light,",
+      "[Em]Something 'bout a [G]long good night,",
+      "[D]Gravel singing [A]under my wheels,",
+      "[Em]Every mile is [G]healing what it steals.",
+      "",
+      "[Em]If the rain comes [G]pouring down,",
+      "[D]I know where I'm [A]headed now,",
+      "[Em]One more bend and [G]one more hill,",
+      "[D]One more song and [A]I'll be still.",
+      "",
+      "[D]Leave the porch light [A]on for me,",
+      "[Em]I'll be home before the [G]news at three."
+    ]
+  },
+  {
+    id: "neontuesday", title: "Neon Tuesday", origin: "Original for this app", style: "Synth pop", collection: "modern", difficulty: "Medium",
+    lines: [
+      "[Am]Rain on the window, [F]six o'clock train,",
+      "[C]Same grey coat and the [G]same old lane,",
+      "[Am]Then you send a message, [F]just one line,",
+      "[C]\"Meet me downtown, [G]Tuesday night.\"",
+      "",
+      "[Dm]Neon in the puddles, [Em]pink and blue,",
+      "[F]City's got a secret and it [G]wants us too.",
+      "",
+      "[F]Neon Tuesday, [G]lights are low,",
+      "[Am]Every little street's got a [C]place to go,",
+      "[F]Neon Tuesday, [G]don't go slow,",
+      "[Am]Grab my hand and [C]let it glow,",
+      "[F]We don't need a [G]holiday,",
+      "[Am]Tuesday's gonna [C]take us away.",
+      "",
+      "[Am]Window shopping, [F]closing time,",
+      "[C]Arcade lights and a [G]dime-store sign,",
+      "[Am]You buy chips with your [F]last spare change,",
+      "[C]We share them slowly while the [G]city wakes.",
+      "",
+      "[Am]Monday's already [F]far away,",
+      "[C]Wednesday's only a [G]rumour they say,",
+      "[Am]Tonight the whole world's [F]ours to borrow,",
+      "[G]We'll worry about tomorrow, [Am]not tomorrow.",
+      "",
+      "[F]We don't need a [G]holiday,",
+      "[Am]Tuesday's gonna [C]take us away,",
+      "[F]Neon Tuesday, [G]don't go slow,",
+      "[Am]Grab my hand and [C]let it glow."
+    ]
+  },
+  {
+    id: "latebus", title: "Late Bus Home", origin: "Original for this app", style: "Lo-fi ballad", collection: "modern", difficulty: "Medium",
+    lines: [
+      "[Em]Half past midnight, [C]bus is late,",
+      "[G]Headphones humming, [D]don't you wait,",
+      "[Em]Streetlights sliding [C]down the glass,",
+      "[G]City breathing [D]slow at last.",
+      "",
+      "[Em]Late bus home, [C]nowhere to rush,",
+      "[G]Rain on the window, [D]soft and hush,",
+      "[Em]Every stop light's [C]just a star,",
+      "[G]Take the long way, [D]here we are.",
+      "[Em]Late bus home, [C]nowhere to be,",
+      "[G]Just the night and [D]you and me.",
+      "",
+      "[Em]Ticket crumpled [C]in my hand,",
+      "[G]Twenty minutes [D]behind plan,",
+      "[Em]Your reflection [C]in the glass,",
+      "[G]Tracing raindrops [D]as they pass.",
+      "",
+      "[Am]The driver hums a [C]quiet tune,",
+      "[Em]The moon is following [D]us home soon,",
+      "[Am]Tomorrow's gonna ask for more,",
+      "[C]Tonight I'm leaving it at the [D]door.",
+      "",
+      "[Em]Late bus home, [C]nowhere to be,",
+      "[G]Just the night and [D]you and me."
+    ]
+  },
+  {
+    id: "instantsummer", title: "Instant Summer", origin: "Original for this app", style: "Indie pop", collection: "modern", difficulty: "Medium",
+    lines: [
+      "[G]Bike to the corner, [D]a few coins each,",
+      "[Em]Warm cans of pop and the [C]smell of the beach,",
+      "[G]Shutter clicks, the [D]world goes bright,",
+      "[Em]One more photo [C]of the light.",
+      "",
+      "[G]Instant summer, [D]shake it slow,",
+      "[Em]Watch the little [C]colours show,",
+      "[G]Grainy pictures, [D]golden light,",
+      "[Em]Save the best ones [C]for the night.",
+      "",
+      "[G]Ice cream dripping [D]down my wrist,",
+      "[Em]Checked the weather, [C]took the risk,",
+      "[G]Flip-flops slapping [D]on the street,",
+      "[Em]Sand still hiding [C]in my feet.",
+      "",
+      "[Em]If the rain comes, [C]let it pour,",
+      "[G]We'll still dance [D]on the kitchen floor,",
+      "[Em]Every season's [C]got its song,",
+      "[G]This one's short but [D]twice as strong.",
+      "",
+      "[G]Instant summer, [D]shake it slow,",
+      "[Em]Watch the little [C]colours show."
     ]
   },
   {
@@ -158,6 +372,71 @@ UKC.SONGS = [
       "[F]Oh what fun it [C]is to ride in a [G7]one-horse open [C]sleigh, hey!",
       "[C]Jingle bells, jingle bells, jingle all the way,",
       "[F]Oh what fun it [C]is to ride in a [G7]one-horse open [C]sleigh."
+    ]
+  },
+  {
+    id: "camptown", title: "Camptown Races", origin: "Stephen Foster", difficulty: "Medium",
+    lines: [
+      "[C]Camptown ladies sing this song,",
+      "[G7]Doo-dah, doo-dah!",
+      "[C]Camptown racetrack five miles long,",
+      "[G7]Oh, doo-dah [C]day!",
+      "",
+      "[C]Goin' to run all night,",
+      "[F]Goin' to [C]run all [G7]day,",
+      "I [C]bet my money on the bobtail nag,",
+      "[G7]Somebody bet on the [C]bay."
+    ]
+  },
+  {
+    id: "railroad", title: "I've Been Working on the Railroad", origin: "Traditional", difficulty: "Medium",
+    lines: [
+      "[C]I've been working on the railroad,",
+      "All the live-long [G7]day.",
+      "[C]I've been working on the railroad,",
+      "Just to [G7]pass the time [C]away.",
+      "[F]Can't you hear the whistle blowing?",
+      "[C]Rise up so early in the morn.",
+      "[F]Can't you hear the captain shouting,",
+      "[G7]\"Dinah, blow your [C]horn!\"",
+      "",
+      "[C]Dinah, won't you blow,",
+      "Dinah, won't you blow,",
+      "Dinah, won't you [G7]blow your horn?",
+      "[C]Dinah, won't you blow,",
+      "Dinah, won't you blow,",
+      "[G7]Dinah, won't you [C]blow your horn?"
+    ]
+  },
+  {
+    id: "riverside", title: "Down by the Riverside", origin: "Traditional spiritual", difficulty: "Easy",
+    lines: [
+      "[C]I'm gonna lay down my sword and shield,",
+      "Down by the [F]riverside,",
+      "[C]Down by the riverside,",
+      "Down by the [G7]riverside.",
+      "[C]I'm gonna lay down my sword and shield,",
+      "Down by the [F]riverside,",
+      "[C]Study war no [G7]more.",
+      "",
+      "I [C]ain't gonna study war no [F]more,",
+      "I [C]ain't gonna study war no [G7]more,",
+      "I [C]ain't gonna study war no [F]more,",
+      "[C]Study war no [G7]more."
+    ]
+  },
+  {
+    id: "auldlangsyne", title: "Auld Lang Syne", origin: "Traditional Scottish", difficulty: "Medium",
+    lines: [
+      "[C]Should auld acquaintance [F]be forgot,",
+      "And [C]never brought to [G7]mind?",
+      "Should [C]auld acquaintance [F]be forgot,",
+      "And [C]days of [G7]auld lang [C]syne?",
+      "",
+      "For [C]auld lang syne, my [F]dear,",
+      "For [C]auld lang syne,",
+      "We'll [F]take a cup of [C]kindness yet,",
+      "For [G7]auld lang [C]syne."
     ]
   }
 ];

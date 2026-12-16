@@ -2849,6 +2849,43 @@ input[type="range"]::-moz-range-thumb {
 
 /* ---------- Songs ---------- */
 
+.song-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 20px;
+  margin-bottom: 18px;
+}
+
+.song-filters {
+  max-width: 100%;
+  overflow-x: auto;
+  background: rgba(255, 253, 249, 0.85);
+}
+
+.song-filters .filter {
+  white-space: nowrap;
+}
+
+.filter-count {
+  margin-left: 4px;
+  font-size: 0.78em;
+  font-weight: 800;
+  opacity: 0.62;
+  font-variant-numeric: tabular-nums;
+}
+
+.song-hint {
+  flex: 1 1 300px;
+  margin: 0;
+  text-align: right;
+  font-size: 0.85rem;
+  font-weight: 700;
+  line-height: 1.4;
+  color: var(--ink-faint);
+}
+
 .song-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -3526,6 +3563,11 @@ input[type="range"]::-moz-range-thumb {
   .chord-card svg { width: 72px; }
   .chord-card-name { font-size: 1.15rem; }
   .chord-card-type { font-size: 0.68rem; }
+
+  .song-toolbar { align-items: flex-start; }
+  .song-filters { width: 100%; }
+  .song-filters .filter { flex: 1; padding: 7px 10px; }
+  .song-hint { flex-basis: 100%; text-align: left; }
 
   .song-grid { grid-template-columns: 1fr; }
 

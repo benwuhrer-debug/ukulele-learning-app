@@ -136,7 +136,7 @@
       <div class="library">
         <div class="library-head">
           <h2 class="section-title">Chord library</h2>
-          <div class="filters" role="group" aria-label="Filter chords">
+          <div class="filters" id="chordFilters" role="group" aria-label="Filter chords">
             <button class="filter is-active" type="button" data-filter="all">All</button>
             <button class="filter" type="button" data-filter="major">Major</button>
             <button class="filter" type="button" data-filter="minor">Minor</button>
@@ -290,8 +290,17 @@
       <div>
         <p class="eyebrow">Songs for four strings</p>
         <h1>Real tunes, familiar chords</h1>
-        <p class="lede">Every song here uses chords from the library. Open a sheet, strum the shapes you know, sing if you dare.</p>
+        <p class="lede">Every song here uses chords from the library. Pick a timeless classic or a modern original, open a sheet, strum the shapes you know, sing if you dare.</p>
       </div>
+    </div>
+
+    <div class="song-toolbar" id="songToolbar">
+      <div class="filters song-filters" id="songFilters" role="group" aria-label="Filter songs">
+        <button class="filter is-active" type="button" data-sfilter="all">All <span class="filter-count" data-scount="all"></span></button>
+        <button class="filter" type="button" data-sfilter="classic">Classics <span class="filter-count" data-scount="classic"></span></button>
+        <button class="filter" type="button" data-sfilter="modern">Modern originals <span class="filter-count" data-scount="modern"></span></button>
+      </div>
+      <p class="song-hint" id="songHint"></p>
     </div>
 
     <div class="song-grid" id="songGrid"><!-- filled by JS --></div>
