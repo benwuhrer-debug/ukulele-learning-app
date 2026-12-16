@@ -30,7 +30,9 @@
     showNext: true,
     custom: ["C", "G", "Am", "F"],
     practiceTab: "belts",   // "belts" or "free"
-    stars: {}               // level key ("unit-level", zero based) -> best stars 0-3
+    stars: {},              // level key ("unit-level", zero based) -> best stars 0-3
+    micCheck: false,        // next belt-path level listens to the microphone instead of trusting
+    verified: {}            // level keys finished with the mic check passed
   };
 
   function cleanStars(raw) {
@@ -45,10 +47,19 @@
     return clean;
   }
 
+  function cleanVerified(raw) {
+    const clean = {};
+    if (!raw || typeof raw !== "object") return clean;
+    Object.keys(raw).forEach((key) => {
+      if (/^\d+-\d+$/.test(key) && raw[key]) clean[key] = true;
+    });
+    return clean;
+  }
+
   function loadStore() {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
-      if (!raw) return { ...defaults, stars: {} };
+      if (!raw) return { ...defaults, stars: {}, verified: {} };
       const parsed = JSON.parse(raw);
       return {
         ...defaults,
@@ -56,10 +67,12 @@
         learned: Array.isArray(parsed.learned) ? parsed.learned.filter((id) => byId[id]) : [],
         custom: Array.isArray(parsed.custom) ? parsed.custom.filter((id) => byId[id]) : defaults.custom,
         practiceTab: parsed.practiceTab === "free" ? "free" : "belts",
-        stars: cleanStars(parsed.stars)
+        stars: cleanStars(parsed.stars),
+        micCheck: parsed.micCheck === true,
+        verified: cleanVerified(parsed.verified)
       };
     } catch (err) {
-      return { ...defaults, stars: {} };
+      return { ...defaults, stars: {}, verified: {} };
     }
   }
 
@@ -348,23 +361,27 @@
     endTime: 0,
     events: [],
     timerId: null,
+    micTimerId: null,
     rafId: null,
     startedAt: 0,
     lastEvent: null,
     lastNoteTime: 0,
     labelTick: 0,
     level: null,
-    memory: false
+    memory: false,
+    micRun: null           // listening state while a mic-checked level is playing
   };
   const BEATS_PER_BAR = 4;
 
   let viewUnit = 0;            // which belt unit the left panel is showing
   let selectedLevelKey = null; // level currently loaded on the stage
   let memoryMode = false;      // hide the diagrams to play for a third star
+  let micBusy = false;         // waiting for the browser's microphone permission
 
+  // Once the audio clock exists everything is timed against it, even at 0,
+  // so beats and progress never mix two different clocks.
   function clock() {
-    const audioNow = audio.now();
-    return audioNow > 0 ? audioNow : performance.now() / 1000;
+    return audio.hasClock() ? audio.now() : performance.now() / 1000;
   }
 
   function formatSeconds(total) {
@@ -452,6 +469,217 @@
     return `<span class="stars${cls}" role="img" aria-label="${count} of 3 stars">${html}</span>`;
   }
 
+  /* ---- mic check: listening for chord fundamentals ---- */
+
+  // Where the four open strings sit (G4 C4 E4 A4), same as audio.js.
+  const MIC_OPEN = [392.00, 261.63, 329.63, 440.00];
+  const MIC_NOTE_PCS = [7, 0, 4, 9];        // G, C, E, A as pitch classes (C = 0)
+  const MIC_BAND = { lo: 248, hi: 545 };    // every chord fundamental in the library sits in here
+  const MIC_CENTS = 50;                     // how far a spectral peak may sit from the exact note
+  const MIC_LEAD = 1.15;                    // quiet get-ready seconds before the first chord
+  const MIC_SETTLE = 0.2;                   // skip the strum attack at the start of each chord
+  const MIC_TAIL = 0.06;                    // and the string change at the very end
+  const MIC_PASS_RATIO = 0.65;              // lenient: about two thirds of the changes
+  const MIC_MIN_SIM = 0.5;                  // the sound has to resemble the chord's recipe at all
+  const MIC_MIN_MARGIN = 0.02;              // and beat the runner-up by this much
+  const micTemplates = {};
+
+  function isVerified(key) { return store.verified[key] === true; }
+
+  function micTemplate(id) {
+    if (micTemplates[id]) return micTemplates[id];
+    const chord = byId[id];
+    const vec = new Float64Array(12);
+    if (chord) {
+      chord.frets.forEach((fret, i) => {
+        if (fret < 0) return;
+        const pc = ((MIC_NOTE_PCS[i] + fret) % 12 + 12) % 12;
+        vec[pc] += 1;
+      });
+    }
+    let norm = 0;
+    for (let i = 0; i < 12; i++) norm += vec[i] * vec[i];
+    norm = Math.sqrt(norm) || 1;
+    for (let i = 0; i < 12; i++) vec[i] /= norm;
+    micTemplates[id] = vec;
+    return vec;
+  }
+
+  // A tiny slice of spectrum -> the pitch-class recipe of what is ringing right now.
+  function micChroma(freqDb, sampleRate, fftSize) {
+    const chroma = new Float64Array(12);
+    const binHz = sampleRate / fftSize;
+    const lo = Math.max(1, Math.ceil(MIC_BAND.lo / binHz));
+    const hi = Math.min(freqDb.length - 1, Math.floor(MIC_BAND.hi / binHz));
+    for (let b = lo; b <= hi; b++) {
+      const db = freqDb[b];
+      if (!(db > -92)) continue;
+      const mag = Math.pow(10, db / 20);
+      const f = b * binHz;
+      const m = 69 + 12 * Math.log2(f / 440);
+      const nearest = Math.round(m);
+      const cents = Math.abs(m - nearest) * 100;
+      if (cents > MIC_CENTS) continue;
+      const w = Math.cos((cents / MIC_CENTS) * Math.PI / 2);
+      const pc = ((nearest % 12) + 12) % 12;
+      chroma[pc] += mag * w * w;
+    }
+    let norm = 0;
+    for (let i = 0; i < 12; i++) norm += chroma[i] * chroma[i];
+    norm = Math.sqrt(norm);
+    if (norm > 0) for (let i = 0; i < 12; i++) chroma[i] /= norm;
+    return chroma;
+  }
+
+  function micCompare(chroma, candidates) {
+    let best = null;
+    let second = null;
+    candidates.forEach((id) => {
+      const tpl = micTemplate(id);
+      let sim = 0;
+      for (let i = 0; i < 12; i++) sim += chroma[i] * tpl[i];
+      if (!best || sim > best.sim) { second = best; best = { id, sim }; }
+      else if (!second || sim > second.sim) second = { id, sim };
+    });
+    return { best, second };
+  }
+
+  function micSlotTitle(slot) {
+    const head = `Change ${slot.index + 1}: `;
+    if (slot.status === "ok") return `${head}${slot.chordId}, heard clearly`;
+    if (slot.status === "unsure") {
+      if (slot.heard && slot.heard !== slot.chordId) return `${head}expected ${slot.chordId}, sounded like ${slot.heard}`;
+      if (slot.heard === slot.chordId) return `${head}${slot.chordId}, heard but too muddled to count`;
+      return `${head}expected ${slot.chordId}, not sure what that was`;
+    }
+    if (slot.status === "silent") return `${head}expected ${slot.chordId}, no strum heard`;
+    return `${head}${slot.chordId}`;
+  }
+
+  function micFinalizeSlot(run, slot) {
+    if (slot.result) return;
+    let status = "silent";
+    let heard = null;
+    let ok = false;
+    if (slot.frames >= 2 && slot.weight > 0) {
+      const mean = new Float64Array(12);
+      let norm = 0;
+      for (let i = 0; i < 12; i++) { mean[i] = slot.acc[i] / slot.weight; norm += mean[i] * mean[i]; }
+      norm = Math.sqrt(norm);
+      if (norm > 0) {
+        for (let i = 0; i < 12; i++) mean[i] /= norm;
+        const { best, second } = micCompare(mean, run.candidates);
+        heard = best ? best.id : null;
+        const margin = best && second ? best.sim - second.sim : 1;
+        if (best && best.id === slot.chordId && best.sim >= MIC_MIN_SIM && margin >= MIC_MIN_MARGIN) {
+          status = "ok";
+          ok = true;
+        } else {
+          status = "unsure";
+        }
+      }
+    }
+    slot.status = status;
+    slot.ok = ok;
+    slot.heard = heard;
+    slot.result = { heard, ok, status, frames: slot.frames };
+    run.finalized += 1;
+    if (ok) run.verified += 1;
+
+    const dot = $(`#micDots [data-slot="${slot.index}"]`);
+    if (dot) {
+      dot.classList.remove("is-current", "is-pending");
+      dot.classList.add(`is-${status}`);
+      dot.title = micSlotTitle(slot);
+    }
+    const count = $("#micCount");
+    if (count) count.textContent = `${run.verified} of ${run.slots.length} heard`;
+    const read = $("#micRead");
+    if (read) {
+      if (status === "ok") read.textContent = `Heard ${slot.chordId} ✓`;
+      else if (status === "unsure" && heard && heard !== slot.chordId) read.textContent = `Sounded like ${heard} there, not ${slot.chordId}. Keep strumming ${slot.chordId}.`;
+      else if (status === "unsure") read.textContent = `${slot.chordId} was close, just a little muddy. Strum it clearly and let it ring.`;
+      else read.textContent = `Didn't hear a strum on ${slot.chordId}. Give each change a clear down-strum.`;
+    }
+  }
+
+  function micCalibrate(run) {
+    run.calibrated = true;
+    const list = run.calibration.slice().sort((a, b) => a - b);
+    run.noise = list.length ? list[Math.floor(list.length * 0.35)] : 0;
+  }
+
+  // Called every animation frame while a mic-checked level runs.
+  function micSample(run, now) {
+    const reading = audio.micRead();
+    if (!reading) return;
+    const rms = reading.rms;
+    if (now < practice.startTime) {
+      if (run.calibration.length < 150) run.calibration.push(rms);
+      return;
+    }
+    if (!run.calibrated) micCalibrate(run);
+    if (!run.started) {
+      run.started = true;
+      $("#stageLabel").textContent = `Playing · Level ${practice.level.index + 1} · ${BELTS[practice.level.unitIndex].name} belt`;
+      $("#micTitle").textContent = "Mic check · listening";
+    }
+    const rel = now - practice.startTime;
+    const idx = Math.floor(rel / run.slotDur);
+    if (idx !== run.current) {
+      if (run.current >= 0 && run.slots[run.current] && !run.slots[run.current].result) micFinalizeSlot(run, run.slots[run.current]);
+      const prevDot = $("#micDots .is-current");
+      if (prevDot) prevDot.classList.remove("is-current");
+      run.current = idx;
+      const current = run.slots[idx];
+      if (current) {
+        const dot = $(`#micDots [data-slot="${idx}"]`);
+        if (dot) dot.classList.add("is-current");
+        const read = $("#micRead");
+        if (read && !current.result) read.textContent = `Listening for ${current.chordId}…`;
+      }
+    }
+    const slot = run.slots[idx];
+    if (!slot) return;
+    const settle = Math.min(MIC_SETTLE, run.slotDur * 0.25);
+    const tail = Math.min(MIC_TAIL, run.slotDur * 0.06);
+    if (now < slot.start + settle || now > slot.end - tail) return;
+    const threshold = Math.max(0.0035, run.noise * 2.4 + 0.0015);
+    if (rms < threshold) return;
+    const chroma = micChroma(reading.freq, reading.sampleRate, reading.fftSize);
+    const w = rms;
+    for (let i = 0; i < 12; i++) slot.acc[i] += chroma[i] * w;
+    slot.weight += w;
+    slot.frames += 1;
+  }
+
+  function micTick() {
+    if (practice.running && practice.mode === "level" && practice.micRun) micSample(practice.micRun, clock());
+  }
+
+  function micVerdict(run) {
+    run.slots.forEach((slot) => { if (!slot.result) micFinalizeSlot(run, slot); });
+    const total = run.slots.length;
+    const okCount = run.slots.filter((s) => s.ok).length;
+    const need = Math.max(1, Math.ceil(total * MIC_PASS_RATIO));
+    return { total, okCount, need, ok: okCount >= need, slots: run.slots };
+  }
+
+  function micRenderStart(run) {
+    const panel = $("#micPanel");
+    const dots = $("#micDots");
+    if (!panel || !dots) return;
+    dots.innerHTML = run.slots.map((s) => `<span class="is-pending" data-slot="${s.index}" title="${micSlotTitle(s)}"></span>`).join("");
+    $("#micTitle").textContent = "Mic check · getting ready";
+    $("#micCount").textContent = `0 of ${run.slots.length} heard`;
+    $("#micRead").textContent = "Quiet for a second while I tune in to the room. Then strum each change; the demo strums are silent.";
+    panel.hidden = false;
+  }
+
+  const MIC_ICON_OK = `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>`;
+  const MIC_ICON_MISS = `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3M4 4l16 16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>`;
+  const MIC_TICK = `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.6a2.1 2.1 0 0 1 2.1 2.1V8a2.1 2.1 0 0 1-4.2 0V4.7A2.1 2.1 0 0 1 8 2.6ZM4.3 7.6a3.7 3.7 0 0 0 7.4 0M8 11.3V14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>`;
+
   function updateMiniBelt() {
     const band = $("#miniBeltBand");
     const text = $("#miniBeltText");
@@ -537,15 +765,16 @@
       const stateClassRow = !unlocked ? " is-locked" : best >= 2 ? " is-done" : " is-open";
       const title = lv.isTest ? "Belt test" : lv.chords.join(" · ");
       const meta = `${lv.bpm} BPM · ${lv.bars} bar${lv.bars === 1 ? "" : "s"} each · ${plural(lv.rounds, "round")} · about ${formatSeconds(lv.seconds)}`;
+      const micOk = isVerified(lv.key);
       const end = best > 0
-        ? starRow(best, "stars-sm")
+        ? `<span class="level-end-col">${starRow(best, "stars-sm")}${micOk ? `<span class="level-mic" title="Mic verified: the app heard you play this level">${MIC_TICK}Mic</span>` : ""}</span>`
         : unlocked
           ? `<span class="level-go">${selected ? "Ready" : "Play"}</span>`
           : `<span class="level-lock" aria-hidden="true"><svg viewBox="0 0 20 20"><rect x="4.5" y="9" width="11" height="8" rx="2.2" fill="currentColor"/><path d="M7 9V6.8a3 3 0 0 1 6 0V9" fill="none" stroke="currentColor" stroke-width="1.8"/></svg></span>`;
       const testTag = lv.isTest ? ` <em>${lv.chords.length} chords</em>` : "";
       return `
         <li>
-          <button type="button" class="level-row${stateClassRow}${lv.isTest ? " is-test" : ""}${selected ? " is-selected" : ""}" data-level="${lv.key}" aria-pressed="${selected}" ${unlocked ? "" : "disabled"} title="${unlocked ? `Level ${lv.index + 1}: ${escapeHtml(title)}` : "Finish the level before this one first"}">
+          <button type="button" class="level-row${stateClassRow}${lv.isTest ? " is-test" : ""}${selected ? " is-selected" : ""}" data-level="${lv.key}" aria-pressed="${selected}" ${unlocked ? "" : "disabled"} title="${unlocked ? `Level ${lv.index + 1}: ${escapeHtml(title)}${micOk ? " (mic verified)" : ""}` : "Finish the level before this one first"}">
             <span class="level-num">${lv.isTest ? "★" : lv.index + 1}</span>
             <span class="level-main">
               <span class="level-title">${escapeHtml(title)}${testTag}</span>
@@ -687,6 +916,13 @@
     $("#showNext").checked = store.showNext;
     $("#memoryMode").checked = memoryMode;
 
+    const micSupported = audio.micSupported();
+    const micLive = practice.running && practice.mode === "level" && !!practice.micRun;
+    $("#micCheck").checked = micLive || (!practice.running && store.micCheck && micSupported);
+    $("#micCheck").disabled = !micSupported || practice.running || micBusy;
+    const micWrap = $("#micWrap");
+    if (micWrap) micWrap.title = micSupported ? "" : "This browser can't open a microphone for this page.";
+
     if (practice.running) {
       const hideNext = !store.showNext || (practice.mode === "level" && practice.memory);
       $("#nextUp").classList.toggle("is-hidden", hideNext);
@@ -712,8 +948,11 @@
       updateLevelProgress(0);
       updateDial(byId[lv.chords[0]], memoryMode);
       updateNextPreview(byId[lv.chords[1 % lv.chords.length]], store.showNext && !memoryMode);
+      const micOn = store.micCheck && micSupported;
       $("#sessionNote").textContent = unlocked
-        ? `About ${formatSeconds(lv.seconds)} · ${memoryMode ? "from memory: finish it for 3 stars" : "finish it for 2 stars, or try from memory for 3"}`
+        ? micOn
+          ? `About ${formatSeconds(lv.seconds)} · mic check is on: demo strums are silent, stars need the mic to hear you`
+          : `About ${formatSeconds(lv.seconds)} · ${memoryMode ? "from memory: finish it for 3 stars" : "finish it for 2 stars, or try from memory for 3"}`
         : "Locked for now. Earn the belt before it to open this level.";
     }
     syncTransportUi();
@@ -737,6 +976,7 @@
     $("#beltPanel").hidden = free;
     $("#beltPath").hidden = free;
     $("#memoryWrap").hidden = free;
+    $("#micWrap").hidden = free;
     refreshPracticeUI();
   }
 
@@ -751,6 +991,13 @@
   function syncTransportUi() {
     const stage = $("#stage");
     const btn = $("#startBtn");
+    if (micBusy) {
+      stage.classList.remove("is-playing", "beat-pulse");
+      btn.disabled = true;
+      btn.title = "";
+      btn.innerHTML = `<svg class="play-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M6.5 4.2 15 10l-8.5 5.8z" fill="currentColor"/></svg><span>Opening the mic…</span>`;
+      return;
+    }
     if (practice.running) {
       stage.classList.add("is-playing");
       btn.disabled = false;
@@ -783,8 +1030,10 @@
 
       if (store.mingle) audio.tick(practice.nextTime, beatInBar === 0);
       if (isChordStart) {
+        // With the mic listening the demo stays quiet, otherwise it would hear the app play for you.
+        const demoQuiet = practice.mode === "level" && !!practice.micRun;
         const chord = byId[practice.chords[chordIdx]];
-        if (chord) audio.strum(chord, practice.nextTime + 0.012);
+        if (chord && !demoQuiet) audio.strum(chord, practice.nextTime + 0.012);
       }
       practice.events.push({ time: practice.nextTime, chordIdx, beatInBar, isChordStart });
       practice.nextTime += 60 / practice.bpm;
@@ -835,7 +1084,9 @@
         const loopBeats = BEATS_PER_BAR * practice.bars * practice.chords.length;
         const elapsedBeats = Math.max(0, Math.min(practice.totalBeats, Math.floor((now - practice.startTime) / beatSec)));
         const round = Math.min(practice.level.rounds, Math.floor(elapsedBeats / loopBeats) + 1);
-        $("#sessionNote").textContent = `Round ${round} of ${practice.level.rounds} · ${formatClock(wall)} elapsed`;
+        $("#sessionNote").textContent = practice.micRun && now < practice.startTime
+          ? "Mic check · get ready, demo strums are silent"
+          : `Round ${round} of ${practice.level.rounds} · ${formatClock(wall)} elapsed`;
       } else {
         $("#sessionNote").textContent = `Session time ${formatClock(wall)} · it saves when you stop`;
       }
@@ -843,7 +1094,7 @@
     practice.rafId = requestAnimationFrame(frame);
   }
 
-  function beginTransport(chords, bpm, bars, mode, level, memory, totalBeats) {
+  function beginTransport(chords, bpm, bars, mode, level, memory, totalBeats, leadIn) {
     audio.unlock();
     practice.running = true;
     practice.mode = mode;
@@ -859,13 +1110,13 @@
     practice.lastNoteTime = clock();
     practice.startedAt = performance.now();
     practice.labelTick = 0;
-    practice.nextTime = clock() + 0.16;
+    practice.nextTime = clock() + (leadIn || 0.16);
     practice.startTime = practice.nextTime;
     practice.endTime = totalBeats ? practice.startTime + totalBeats * (60 / bpm) : Infinity;
   }
 
   function startPractice() {
-    if (practice.running) return;
+    if (practice.running || micBusy) return;
     if (store.practiceTab === "free") startFreePractice();
     else startLevelPractice();
   }
@@ -891,7 +1142,32 @@
     practice.rafId = requestAnimationFrame(frame);
   }
 
-  function startLevelPractice() {
+  // One sampling slot per chord change in the level.
+  function micBuildSlots(run, startTime) {
+    const beatsPerChord = practice.bars * BEATS_PER_BAR;
+    const slotDur = beatsPerChord * (60 / practice.bpm);
+    const count = Math.max(1, Math.round(practice.totalBeats / beatsPerChord));
+    run.slotDur = slotDur;
+    run.slots = [];
+    for (let k = 0; k < count; k++) {
+      run.slots.push({
+        index: k,
+        chordId: practice.chords[k % practice.chords.length],
+        start: startTime + k * slotDur,
+        end: startTime + (k + 1) * slotDur,
+        acc: new Float64Array(12),
+        weight: 0,
+        frames: 0,
+        status: "pending",
+        ok: false,
+        heard: null,
+        result: null
+      });
+    }
+  }
+
+  async function startLevelPractice() {
+    if (micBusy) return;
     closeResult();
     const lv = activeLevel();
     if (!lv) return;
@@ -899,19 +1175,87 @@
       toast("Finish the earlier levels to open this one");
       return;
     }
-    beginTransport(lv.chords, lv.bpm, lv.bars, "level", lv, memoryMode, lv.beats);
 
-    $("#stageLabel").textContent = `Playing · Level ${lv.index + 1} · ${BELTS[lv.unitIndex].name} belt`;
+    let run = null;
+    if (store.micCheck) {
+      if (!audio.micSupported()) {
+        store.micCheck = false;
+        saveStore();
+        toast("This browser can't open a microphone for this page, so mic check is off. The level still works as usual.");
+        updateStageChrome();
+      } else {
+        micBusy = true;
+        syncTransportUi();
+        $("#stageLabel").textContent = "Opening the microphone…";
+        try {
+          audio.unlock();
+          const info = await audio.micStart();
+          run = {
+            info: info,
+            candidates: Array.from(new Set(lv.chords)),
+            noise: 0,
+            calibrated: false,
+            started: false,
+            calibration: [],
+            slots: [],
+            slotDur: 1,
+            current: -1,
+            finalized: 0,
+            verified: 0
+          };
+        } catch (err) {
+          micBusy = false;
+          store.micCheck = false;
+          saveStore();
+          const name = (err && err.name) || "";
+          toast(name === "NotAllowedError" || name === "SecurityError"
+            ? "Mic permission was blocked, so mic check switched off. Allow the mic in the address bar to try again."
+            : name === "NotFoundError" || name === "DevicesNotFoundError"
+              ? "No microphone was found, so mic check switched off."
+              : "The microphone wouldn't open, so mic check switched off.");
+          updateStageChrome();
+          return;
+        }
+        micBusy = false;
+        // The permission prompt can sit there a while; make sure the learner still wants this level.
+        if (currentView !== "practice" || store.practiceTab === "free" || activeLevel().key !== lv.key) {
+          audio.micStop();
+          syncTransportUi();
+          updateStageChrome();
+          return;
+        }
+      }
+    }
+
+    startLevelTransport(lv, run);
+  }
+
+  function startLevelTransport(lv, run) {
+    beginTransport(lv.chords, lv.bpm, lv.bars, "level", lv, memoryMode, lv.beats, run ? MIC_LEAD : 0);
+    practice.micRun = run || null;
+
+    $("#stageLabel").textContent = run
+      ? `Get ready · Level ${lv.index + 1} · ${BELTS[lv.unitIndex].name} belt`
+      : `Playing · Level ${lv.index + 1} · ${BELTS[lv.unitIndex].name} belt`;
     $("#memoryMode").disabled = true;
     $("#levelProgress").hidden = false;
     updateLevelProgress(0);
     setDots(-1);
     updateDial(byId[practice.chords[0]], practice.memory);
     updateNextPreview(byId[practice.chords[1 % practice.chords.length]], store.showNext && !practice.memory);
+    if (run) {
+      micBuildSlots(run, practice.startTime);
+      micRenderStart(run);
+    } else {
+      $("#micPanel").hidden = true;
+    }
+    updateStageChrome();
     syncTransportUi();
 
     scheduleAhead();
     practice.timerId = setInterval(scheduleAhead, 25);
+    // Listening runs on its own steady timer so a dropped animation frame never loses a strum.
+    if (run) practice.micTimerId = setInterval(micTick, 35);
     practice.rafId = requestAnimationFrame(frame);
   }
 
@@ -920,22 +1264,28 @@
     if (!practice.running) return;
     const options = opts || {};
     const wasMode = practice.mode;
+    const wasMic = !!practice.micRun;
     const lv = practice.level;
     const wallSeconds = (performance.now() - practice.startedAt) / 1000;
 
     practice.running = false;
     clearInterval(practice.timerId);
+    clearInterval(practice.micTimerId);
     cancelAnimationFrame(practice.rafId);
     practice.timerId = null;
+    practice.micTimerId = null;
     practice.rafId = null;
 
     if (wasMode === "level" && lv) {
       if (wallSeconds >= 4) recordPractice(wallSeconds);
       if (!options.completed) {
-        // Stopping early: half a level or more earns one consolation star.
         const span = Math.max(0.001, practice.endTime - practice.startTime);
         const done = Math.min(1, Math.max(0, (clock() - practice.startTime) / span));
-        if (done >= 0.5) {
+        if (wasMic) {
+          // With the mic listening, only a played-through level can be judged; no half-level star.
+          if (save) toast("Stopped early. With mic check on, finish the whole level for the mic to judge it.");
+        } else if (done >= 0.5) {
+          // Stopping early: half a level or more earns one consolation star.
           if (levelBest(lv.key) < 1) store.stars[lv.key] = 1;
           saveStore();
           updateStats();
@@ -953,6 +1303,13 @@
     practice.mode = "free";
     practice.level = null;
     practice.memory = false;
+    if (practice.micRun) {
+      audio.micStop();
+      practice.micRun = null;
+    }
+    const micPanel = $("#micPanel");
+    if (micPanel) micPanel.hidden = true;
+    $("#micDots").innerHTML = "";
     $("#memoryMode").disabled = false;
     $("#dial").style.setProperty("--progress", "0deg");
     setDots(-1);
@@ -967,6 +1324,33 @@
     const stars = practice.memory ? 3 : 2;
     const prev = levelBest(lv.key);
     const earnedBefore = beltsEarned();
+    const run = practice.micRun || null;
+
+    if (run) {
+      const verdict = micVerdict(run);
+      if (!verdict.ok) {
+        // The mic didn't hear enough of the changes, so this run earns no stars.
+        stopPractice(true, { completed: true });
+        renderBeltPath();
+        renderBeltPanel();
+        updateStageChrome();
+        showMicMissResult(lv, verdict, prev);
+        return;
+      }
+      if (stars > prev) store.stars[lv.key] = stars;
+      store.verified[lv.key] = true;
+      stopPractice(true, { completed: true });
+      saveStore();
+      updateStats();
+
+      const earnedAfter = beltsEarned();
+      ensureSelection();
+      renderBeltPath();
+      renderBeltPanel();
+      updateStageChrome();
+      showResult(lv, stars, prev, earnedBefore, earnedAfter, verdict);
+      return;
+    }
 
     if (stars > prev) store.stars[lv.key] = stars;
     stopPractice(true, { completed: true });
@@ -978,7 +1362,7 @@
     renderBeltPath();
     renderBeltPanel();
     updateStageChrome();
-    showResult(lv, stars, prev, earnedBefore, earnedAfter);
+    showResult(lv, stars, prev, earnedBefore, earnedAfter, null);
   }
 
   function closeResult() {
@@ -989,7 +1373,19 @@
     }
   }
 
-  function showResult(lv, stars, prev, earnedBefore, earnedAfter) {
+  function micResultBlock(verdict) {
+    const pct = Math.round((verdict.okCount / Math.max(1, verdict.total)) * 100);
+    return `
+      <div class="result-mic is-ok">
+        <span class="result-mic-icon" aria-hidden="true">${MIC_ICON_OK}</span>
+        <div class="result-mic-copy">
+          <p class="result-mic-title">Mic verified</p>
+          <p class="result-mic-sub">Heard ${verdict.okCount} of ${verdict.total} chord changes clearly (${pct}%).</p>
+        </div>
+      </div>`;
+  }
+
+  function showResult(lv, stars, prev, earnedBefore, earnedAfter, verdict) {
     const overlay = $("#levelResult");
     if (!overlay) return;
     const belt = BELTS[lv.unitIndex];
@@ -1007,6 +1403,7 @@
         ${starRow(stars, "stars-lg")}
         <h2 class="result-title" id="resultTitle">${heading}</h2>
         <p class="result-sub">${escapeHtml(lv.isTest ? `${belt.name} belt test` : lv.chords.join(" · "))} at ${lv.bpm} BPM${note}</p>
+        ${verdict ? micResultBlock(verdict) : ""}
         ${earnedBelt ? `
           <div class="result-belt" style="--belt:${earnedBelt.colour};--belt-ink:${beltInk(earnedBelt.colour)}">
             <span class="result-belt-band" aria-hidden="true"><span class="belt-knot"></span></span>
@@ -1029,6 +1426,44 @@
       </div>`;
     overlay.hidden = false;
     const primary = $("[data-result-next]", overlay) || $("[data-result-replay]", overlay);
+    if (primary) primary.focus();
+  }
+
+  // The mic listened but didn't hear enough of the changes: no stars this run.
+  function showMicMissResult(lv, verdict, prev) {
+    const overlay = $("#levelResult");
+    if (!overlay) return;
+    const belt = BELTS[lv.unitIndex];
+    const pct = Math.round((verdict.okCount / Math.max(1, verdict.total)) * 100);
+    const chips = verdict.slots.map((slot) => {
+      const mark = slot.status === "ok" ? "✓" : slot.status === "silent" ? "·" : "?";
+      return `<li class="is-${slot.status}" title="${escapeHtml(micSlotTitle(slot))}" aria-label="${escapeHtml(micSlotTitle(slot))}">${escapeHtml(slot.chordId)} ${mark}</li>`;
+    }).join("");
+    const bestNote = prev > 0 ? ` · your best of ${prev} ${prev === 1 ? "star" : "stars"} still stands` : "";
+
+    overlay.innerHTML = `
+      <div class="result-card" role="dialog" aria-modal="true" aria-labelledby="resultTitle">
+        <button class="result-close" type="button" data-result-close aria-label="Close result">×</button>
+        <p class="result-kicker">Unit ${lv.unitIndex + 1} · Level ${lv.index + 1} · Mic check</p>
+        ${starRow(0, "stars-lg")}
+        <h2 class="result-title" id="resultTitle">The mic wasn't convinced yet</h2>
+        <p class="result-sub">${escapeHtml(lv.isTest ? `${belt.name} belt test` : lv.chords.join(" · "))} at ${lv.bpm} BPM${bestNote}</p>
+        <div class="result-mic is-miss">
+          <span class="result-mic-icon" aria-hidden="true">${MIC_ICON_MISS}</span>
+          <div class="result-mic-copy">
+            <p class="result-mic-title">No stars this run</p>
+            <p class="result-mic-sub">Heard ${verdict.okCount} of ${verdict.total} chord changes (${pct}%). You need ${verdict.need} of ${verdict.total} for mic verified.</p>
+          </div>
+        </div>
+        <ul class="result-mic-slots" aria-label="What the mic heard on each chord change">${chips}</ul>
+        <p class="result-note">Keep the microphone near the ukulele, strum clearly on each new chord and let it ring. If the mic is being fussy, switch mic check off and the level counts on trust as before.</p>
+        <div class="result-actions">
+          <button class="btn btn-primary" type="button" data-result-replay="${lv.key}">Try this level again</button>
+          <button class="btn btn-ghost" type="button" data-result-trust>Switch mic check off</button>
+        </div>
+      </div>`;
+    overlay.hidden = false;
+    const primary = $("[data-result-replay]", overlay);
     if (primary) primary.focus();
   }
 
@@ -1311,11 +1746,37 @@
       updateStageChrome();
     });
 
+    // practice: optional microphone check for belt-path levels
+    $("#micCheck").addEventListener("change", (event) => {
+      if (practice.running || micBusy) { event.target.checked = store.micCheck; return; }
+      if (event.target.checked && !audio.micSupported()) {
+        event.target.checked = false;
+        store.micCheck = false;
+        saveStore();
+        toast("This browser can't open a microphone for this page, so mic check stays off.");
+        updateStageChrome();
+        return;
+      }
+      store.micCheck = event.target.checked;
+      saveStore();
+      updateStageChrome();
+    });
+
     // level result card
     $("#levelResult").addEventListener("click", (event) => {
       const overlay = $("#levelResult");
       if (event.target === overlay || event.target.closest("[data-result-close]")) {
         closeResult();
+        return;
+      }
+      if (event.target.closest("[data-result-trust]")) {
+        store.micCheck = false;
+        saveStore();
+        closeResult();
+        renderBeltPath();
+        renderBeltPanel();
+        updateStageChrome();
+        toast("Mic check is off. This level counts on trust again.");
         return;
       }
       if (event.target.closest("[data-result-next]")) {

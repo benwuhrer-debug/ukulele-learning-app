@@ -21,6 +21,14 @@ window.UKC = window.UKC || {};
   const buffers = new Map();
   const VARIANTS = 2; // two renderings per pitch, picked at random per strum
 
+  // Optional microphone listener (the "Mic check" in the practice room).
+  // It never feeds back to the speakers: mic -> analyser only.
+  let micStream = null;
+  let micSource = null;
+  let micAnalyser = null;
+  let micTime = null;
+  let micFreq = null;
+
   /* ------------------------------------------------------------------ setup */
 
   function ensure() {
@@ -338,9 +346,87 @@ window.UKC = window.UKC || {};
       return ctx.currentTime;
     },
 
+    /* True once there is an audio clock to schedule against. */
+    hasClock() {
+      return !!ctx;
+    },
+
     /* Call from a user gesture so the browser lets sound out. */
     unlock() {
       ensure();
+    },
+
+    /* ---------------------------------------------------------- microphone */
+
+    micSupported() {
+      return !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && (window.AudioContext || window.webkitAudioContext));
+    },
+
+    /* Opens the microphone and attaches a spectrum analyser. Call from a click. */
+    async micStart() {
+      if (!audio.micSupported()) throw new Error("mic-unsupported");
+      const c = ensure();
+      if (!c) throw new Error("mic-unsupported");
+      audio.micStop();
+      if (c.state === "suspended") {
+        try { await c.resume(); } catch (err) { /* the browser will complain below */ }
+      }
+
+      const musicConstraints = { audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } };
+      let stream;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia(musicConstraints);
+      } catch (err) {
+        const name = err && err.name;
+        if (name === "OverconstrainedError" || name === "TypeError" || name === "NotSupportedError") {
+          stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        } else {
+          throw err;
+        }
+      }
+
+      micStream = stream;
+      micSource = c.createMediaStreamSource(stream);
+      micAnalyser = c.createAnalyser();
+      micAnalyser.fftSize = 8192;
+      micAnalyser.smoothingTimeConstant = 0.35;
+      micAnalyser.minDecibels = -100;
+      micAnalyser.maxDecibels = -10;
+      micTime = new Float32Array(micAnalyser.fftSize);
+      micFreq = new Float32Array(micAnalyser.frequencyBinCount);
+      micSource.connect(micAnalyser);
+      return { sampleRate: c.sampleRate, fftSize: micAnalyser.fftSize, binCount: micAnalyser.frequencyBinCount };
+    },
+
+    micStop() {
+      if (micSource) {
+        try { micSource.disconnect(); } catch (err) { /* already gone */ }
+        micSource = null;
+      }
+      if (micStream) {
+        micStream.getTracks().forEach((track) => {
+          try { track.stop(); } catch (err) { /* already stopped */ }
+        });
+        micStream = null;
+      }
+      micAnalyser = null;
+      micTime = null;
+      micFreq = null;
+    },
+
+    micActive() {
+      return !!micAnalyser;
+    },
+
+    /* One snapshot: loudness (RMS 0..1) plus the dB spectrum. Reused arrays, read at once. */
+    micRead() {
+      if (!micAnalyser || !ctx) return null;
+      micAnalyser.getFloatTimeDomainData(micTime);
+      let sum = 0;
+      for (let i = 0; i < micTime.length; i++) sum += micTime[i] * micTime[i];
+      const rms = Math.sqrt(sum / micTime.length);
+      micAnalyser.getFloatFrequencyData(micFreq);
+      return { rms: rms, freq: micFreq, sampleRate: ctx.sampleRate, fftSize: micAnalyser.fftSize };
     }
   };
 

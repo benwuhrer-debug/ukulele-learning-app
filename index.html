@@ -227,22 +227,41 @@
           </div>
         </div>
 
+        <div class="mic-panel" id="micPanel" hidden>
+          <div class="mic-head">
+            <span class="mic-live" aria-hidden="true"></span>
+            <span class="mic-title" id="micTitle">Mic check</span>
+            <span class="mic-count" id="micCount">0 heard</span>
+          </div>
+          <div class="mic-dots" id="micDots" aria-hidden="true"></div>
+          <p class="mic-read" id="micRead" role="status" aria-live="polite"></p>
+        </div>
+
         <div class="stage-toggles">
-          <label class="switch">
-            <input type="checkbox" id="mingle" checked>
-            <span class="switch-ui" aria-hidden="true"></span>
-            <span class="switch-text">Count me in</span>
-          </label>
-          <label class="switch">
-            <input type="checkbox" id="showNext" checked>
-            <span class="switch-ui" aria-hidden="true"></span>
-            <span class="switch-text">Show what's next</span>
-          </label>
-          <label class="switch memory-switch" id="memoryWrap">
-            <input type="checkbox" id="memoryMode">
-            <span class="switch-ui" aria-hidden="true"></span>
-            <span class="switch-text">From memory <small>Hide the diagrams and a finished level earns 3 stars</small></span>
-          </label>
+          <div class="toggle-row">
+            <label class="switch">
+              <input type="checkbox" id="mingle" checked>
+              <span class="switch-ui" aria-hidden="true"></span>
+              <span class="switch-text">Count me in</span>
+            </label>
+            <label class="switch">
+              <input type="checkbox" id="showNext" checked>
+              <span class="switch-ui" aria-hidden="true"></span>
+              <span class="switch-text">Show what's next</span>
+            </label>
+          </div>
+          <div class="toggle-row toggle-row-notes">
+            <label class="switch memory-switch" id="memoryWrap">
+              <input type="checkbox" id="memoryMode">
+              <span class="switch-ui" aria-hidden="true"></span>
+              <span class="switch-text">From memory <small>Hide the diagrams and a finished level earns 3 stars</small></span>
+            </label>
+            <label class="switch mic-switch" id="micWrap">
+              <input type="checkbox" id="micCheck">
+              <span class="switch-ui" aria-hidden="true"></span>
+              <span class="switch-text">Mic check <small>Quiet demo strums. Finish the level and the mic listens; stars only count if it hears you play</small></span>
+            </label>
+          </div>
         </div>
 
         <div class="stage-transport">
