@@ -171,185 +171,391 @@ UKC.TUNING = [
 
 /* ==========================================================================
    The belt path
-   20 belts, in order from White to Black. Each belt is one unit of 15
-   practice levels with its own learning point. Finish a level with 2 stars
-   or more and it counts towards the belt; 15 counted levels in a unit earn
-   that unit's belt.
+   20 belts, in order from White to Black. Each belt is one unit of 8 varied
+   levels with its own learning point. Finish a level with 2 stars or more
+   and it counts towards the belt; all 8 counted levels earn the belt.
    ========================================================================== */
 
-UKC.LEVELS_PER_BELT = 15;
+UKC.LEVELS_PER_BELT = 8;
+
+/* Strum feels. "down" is the classic one-relaxed-strum-and-let-it-ring.
+   The other two repeat every bar: "beats" is a down-strum on each beat and
+   "island" is the sing-along favourite D D U U D U. */
+UKC.STRUM_PATTERNS = {
+  down: {
+    label: "Let ring",
+    hint: "One relaxed down-strum on each new chord, then let it ring.",
+    arrows: ["↓"],
+    beats: [0],
+    strums: null
+  },
+  beats: {
+    label: "Steady beats",
+    hint: "A down-strum on every beat: one, two, three, four.",
+    arrows: ["↓", "↓", "↓", "↓"],
+    beats: [0, 1, 2, 3],
+    strums: [
+      { at: 0, up: false }, { at: 1, up: false }, { at: 2, up: false }, { at: 3, up: false }
+    ]
+  },
+  island: {
+    label: "Island strum",
+    hint: "Down, down-up, up-down-up. The classic island feel.",
+    arrows: ["↓", "↓", "↑", "↑", "↓", "↑"],
+    beats: [0, 1, 1.5, 2.5, 3, 3.5],
+    strums: [
+      { at: 0, up: false }, { at: 1, up: false }, { at: 1.5, up: true },
+      { at: 2.5, up: true }, { at: 3, up: false }, { at: 3.5, up: true }
+    ]
+  }
+};
+
+/* Plan shorthand: chords as a space-separated string, bars per chord,
+   rounds through the loop, strum pattern, and a short level name. */
+function L(chords, bars, rounds, pattern, name) {
+  return { chords: chords.split(" "), bars: bars, rounds: rounds, pattern: pattern || "down", name: name || "", test: false };
+}
+function T(chords, bars, rounds, pattern, name) {
+  return { chords: chords.split(" "), bars: bars, rounds: rounds, pattern: pattern || "down", name: name || "Belt test", test: true };
+}
 
 UKC.BELTS = [
   {
     id: "white", name: "White", colour: "#FFFFFF",
     title: "First steps",
-    focus: "Meet your first two shapes, C and Am. One finger each, and a steady down-strum on every bar.",
-    tip: "Strum down on beat one and let all four strings ring.",
-    chords: ["C", "Am"], bpm: [54, 68], bars: [2, 2, 2], rounds: [2, 3, 3], ladder: [2, 2, 2], testRounds: 4
+    focus: "Meet your first two shapes, C and Am. One finger each, then find the beat and a little island sway.",
+    bpm: [54, 72],
+    plan: [
+      L("C Am", 2, 1, "down", "Meet the pair"),
+      L("C Am", 2, 1, "beats", "Steady beats"),
+      L("C Am", 1, 2, "down", "Switch drill"),
+      L("C Am", 2, 1, "island", "Island sway"),
+      L("Am C", 1, 2, "down", "Start on Am"),
+      L("C Am", 1, 2, "beats", "Beat by beat"),
+      L("C Am", 2, 2, "down", "Full loop twice"),
+      T("C Am", 1, 4, "down", "Belt test")
+    ]
   },
   {
     id: "ivory", name: "Ivory", colour: "#F3E9CE",
     title: "Anchor finger",
     focus: "Swap between C and F while your index finger keeps its place on the E string. Then bring Am along for the ride.",
-    tip: "Keep that index finger planted; only the other fingers move.",
-    chords: ["C", "F", "Am"], bpm: [56, 72], bars: [2, 2, 1], rounds: [2, 3, 3]
+    bpm: [56, 74],
+    plan: [
+      L("C F", 2, 1, "down", "Anchor pair"),
+      L("C F", 2, 1, "beats", "Keep the pulse"),
+      L("C F Am", 2, 1, "down", "Bring in Am"),
+      L("C F", 1, 2, "down", "Quick switches"),
+      L("C F Am", 2, 1, "island", "Island colours"),
+      L("Am C F", 1, 2, "beats", "Start on Am"),
+      L("C F Am", 1, 3, "down", "Three in a row"),
+      T("C F Am", 1, 4, "down", "Belt test")
+    ]
   },
   {
     id: "pink", name: "Pink", colour: "#F48FB1",
     title: "Three's a charm",
     focus: "The three chords that carry a thousand songs: C, F and G, changing cleanly between every one.",
-    tip: "Say the next chord name in your head one bar early.",
-    chords: ["C", "F", "G"], bpm: [58, 76], bars: [2, 2, 1], rounds: [2, 3, 3]
+    bpm: [58, 76],
+    plan: [
+      L("C G", 2, 1, "down", "Open pair"),
+      L("C G", 2, 1, "beats", "Steady beats"),
+      L("C F G", 2, 1, "down", "All three, slow"),
+      L("F G", 1, 2, "down", "Switch drill"),
+      L("C F G", 1, 2, "island", "Island strum"),
+      L("G C F", 1, 2, "beats", "Start on G"),
+      L("C F G", 1, 3, "down", "Dress rehearsal"),
+      T("C F G", 1, 4, "down", "Belt test")
+    ]
   },
   {
     id: "coral", name: "Coral", colour: "#FF7A6B",
     title: "The magic four",
     focus: "Link C, Am, F and G in the famous four-chord loop that plays a thousand songs.",
-    tip: "When you miss a change, let it go and catch the next one.",
-    chords: ["C", "Am", "F", "G"], bpm: [60, 80], bars: [2, 2, 1], rounds: [2, 3, 3]
+    bpm: [60, 80],
+    plan: [
+      L("C Am", 2, 1, "down", "Meet the pair"),
+      L("C Am F", 2, 1, "beats", "Three's company"),
+      L("C Am F G", 2, 1, "down", "Whole loop, slow"),
+      L("Am F", 1, 2, "down", "Switch drill"),
+      L("C Am F G", 1, 2, "down", "One bar each"),
+      L("C Am F G", 1, 2, "beats", "Steady beats"),
+      L("F G C Am", 1, 2, "island", "Island strum"),
+      T("C Am F G", 1, 4, "down", "Belt test")
+    ]
   },
   {
     id: "peach", name: "Peach", colour: "#FFB07C",
     title: "Campfire glow",
     focus: "A warm campfire loop in G, including a relaxed trip up the neck for Em.",
-    tip: "Slide your whole hand towards the body for Em, thumb light on the back.",
-    chords: ["G", "Em", "C", "D"], bpm: [60, 82], bars: [2, 2, 1], rounds: [2, 3, 3]
+    bpm: [60, 82],
+    plan: [
+      L("G C", 2, 1, "down", "Two old friends"),
+      L("G C", 2, 1, "beats", "Steady beats"),
+      L("G Em C", 2, 1, "down", "Climb to Em"),
+      L("G D", 1, 2, "down", "Switch drill"),
+      L("G Em C D", 2, 1, "down", "Whole loop, slow"),
+      L("G Em C D", 1, 2, "beats", "One bar each"),
+      L("Em C G D", 1, 2, "island", "Island strum"),
+      T("G Em C D", 1, 4, "down", "Belt test")
+    ]
   },
   {
     id: "red", name: "Red", colour: "#E23D4B",
     title: "Lucky sevens",
     focus: "Bluesy seventh chords. C7, G7, A7 and D7 add colour and give your little finger some honest work.",
-    tip: "D7 is the stretch: three fingers on fret two, pinky on the A string, fret three.",
-    chords: ["C7", "G7", "A7", "D7"], bpm: [62, 84], bars: [2, 2, 1], rounds: [2, 3, 3]
+    bpm: [62, 84],
+    plan: [
+      L("C7 G7", 2, 1, "down", "Meet the sevens"),
+      L("C7 G7", 2, 1, "beats", "Steady beats"),
+      L("C7 G7 A7", 2, 1, "down", "Add A7"),
+      L("G7 D7", 1, 2, "down", "Switch drill"),
+      L("C7 G7 A7 D7", 2, 1, "down", "Whole loop, slow"),
+      L("C7 G7 A7 D7", 1, 2, "beats", "One bar each"),
+      L("A7 D7 C7 G7", 1, 2, "island", "Island blues"),
+      T("C7 G7 A7 D7", 1, 4, "down", "Belt test")
+    ]
   },
   {
     id: "crimson", name: "Crimson", colour: "#B3123A",
     title: "Minor moods",
     focus: "The wistful A minor family: Am and Dm, with E7 pulling the loop back home.",
-    tip: "Let the minor chords ring a little longer; they enjoy the attention.",
-    chords: ["Am", "Dm", "E7"], bpm: [60, 82], bars: [2, 2, 1], rounds: [2, 3, 3]
+    bpm: [60, 82],
+    plan: [
+      L("Am Dm", 2, 1, "down", "Minor pair"),
+      L("Am Dm", 2, 1, "beats", "Gentle pulse"),
+      L("Am Dm E7", 2, 1, "down", "Add E7"),
+      L("Am E7", 1, 2, "down", "Switch drill"),
+      L("Am Dm E7", 2, 1, "island", "Island mood"),
+      L("Dm E7 Am", 1, 2, "beats", "Start on Dm"),
+      L("Am Dm E7", 1, 3, "down", "Dress rehearsal"),
+      T("Am Dm E7", 1, 4, "down", "Belt test")
+    ]
   },
   {
     id: "maroon", name: "Maroon", colour: "#7A1F32",
     title: "Key of A",
     focus: "Bright, open chords in A major. E7 is your gateway, and it leads straight back to A.",
-    tip: "A and E7 share the same two fret positions, just on different strings.",
-    chords: ["A", "D", "E7"], bpm: [62, 84], bars: [2, 2, 1], rounds: [2, 3, 3]
+    bpm: [62, 84],
+    plan: [
+      L("A D", 2, 1, "down", "Meet the pair"),
+      L("A D", 2, 1, "beats", "Steady beats"),
+      L("A D E7", 2, 1, "down", "Add E7"),
+      L("A E7", 1, 2, "down", "Switch drill"),
+      L("A D E7", 2, 1, "island", "Island lift"),
+      L("D E7 A", 1, 2, "beats", "Start on D"),
+      L("A D E7", 1, 3, "down", "Dress rehearsal"),
+      T("A D E7", 1, 4, "down", "Belt test")
+    ]
   },
   {
     id: "orange", name: "Orange", colour: "#F28A1F",
     title: "Barre bootcamp",
     focus: "Build index-finger barre strength with F, Fm and Bb, from two strings up to three.",
-    tip: "Roll your index finger slightly onto its bony edge. It presses cleaner than the soft side.",
-    chords: ["F", "Fm", "Bb"], bpm: [58, 80], bars: [2, 2, 1], rounds: [2, 2, 3]
+    bpm: [58, 80],
+    plan: [
+      L("F Bb", 2, 1, "down", "Two barres"),
+      L("F Fm", 2, 1, "down", "F to Fm"),
+      L("F Fm Bb", 2, 1, "beats", "Barre trio, pulsing"),
+      L("Fm Bb", 1, 2, "down", "Switch drill"),
+      L("F Bb Fm", 2, 1, "island", "Island bootcamp"),
+      L("Bb F Fm", 1, 2, "down", "Start on Bb"),
+      L("F Fm Bb", 1, 3, "beats", "Barre stamina"),
+      T("F Fm Bb", 1, 4, "down", "Belt test")
+    ]
   },
   {
     id: "amber", name: "Amber", colour: "#FFB81F",
     title: "One bar at a time",
     focus: "The chords you know, but every chord now lasts a single bar. Same shapes, a new rhythm to keep steady.",
-    tip: "Count out loud: one, two, three, four. The change lands on one.",
-    chords: ["C", "G", "Am", "F"], bpm: [64, 88], bars: [1, 1, 1], ladder: [2, 3, 4], rounds: [2, 3, 3]
+    bpm: [64, 88],
+    plan: [
+      L("C G", 2, 1, "down", "Warm up, slow"),
+      L("C G", 1, 2, "down", "One bar each"),
+      L("C G Am", 1, 2, "beats", "Steady beats"),
+      L("Am F", 1, 2, "down", "Switch drill"),
+      L("C G Am F", 1, 2, "down", "Whole loop"),
+      L("C G Am F", 1, 2, "beats", "Four on the floor"),
+      L("F C G Am", 1, 2, "island", "Island strum"),
+      T("C G Am F", 1, 4, "down", "Belt test")
+    ]
   },
   {
     id: "yellow", name: "Yellow", colour: "#FFD93B",
     title: "Sunny in G",
     focus: "The whole G major family in one bright loop: G, Em, C and D7.",
-    tip: "G to Em is only a small hand shift. Let your fingers stay curved and close to the strings.",
-    chords: ["G", "Em", "C", "D7"], bpm: [64, 88], bars: [2, 2, 1], ladder: [2, 3, 4], rounds: [2, 2, 3]
+    bpm: [64, 88],
+    plan: [
+      L("G Em", 2, 1, "down", "Sunny pair"),
+      L("G Em", 2, 1, "beats", "Steady beats"),
+      L("G Em C", 2, 1, "down", "Add C"),
+      L("C D7", 1, 2, "down", "Switch drill"),
+      L("G Em C D7", 2, 1, "down", "Whole loop, slow"),
+      L("G Em C D7", 1, 2, "beats", "One bar each"),
+      L("Em C G D7", 1, 2, "island", "Island strum"),
+      T("G Em C D7", 1, 4, "down", "Belt test")
+    ]
   },
   {
     id: "lime", name: "Lime", colour: "#B4E03A",
     title: "Major meets minor",
     focus: "Hear how major and minor chords share one key: C, Am, Dm and G7, all at home in C major.",
-    tip: "Listen to how G7 makes your ear expect C. That pull is the whole trick behind songs.",
-    chords: ["C", "Am", "Dm", "G7"], bpm: [64, 88], bars: [2, 2, 1], ladder: [2, 3, 4], rounds: [2, 2, 3]
+    bpm: [64, 88],
+    plan: [
+      L("C Am", 2, 1, "down", "Major, then minor"),
+      L("C Am Dm", 2, 1, "beats", "Minor turn"),
+      L("Dm G7", 2, 1, "down", "The pull home"),
+      L("Dm G7", 1, 2, "down", "Switch drill"),
+      L("C Am Dm G7", 2, 1, "down", "Whole loop, slow"),
+      L("C Am Dm G7", 1, 2, "beats", "One bar each"),
+      L("Am Dm G7 C", 1, 2, "island", "Island strum"),
+      T("C Am Dm G7", 1, 4, "down", "Belt test")
+    ]
   },
   {
     id: "green", name: "Green", colour: "#2FA35C",
     title: "Folk festival",
-    focus: "A five-chord folk loop with G, D, Em, C and Am. More shapes to remember, same steady beat.",
-    tip: "Five chords is a lot at first. Let the diagram on the ring be your reminder, not your nerves.",
-    chords: ["G", "D", "Em", "C", "Am"], bpm: [66, 90], bars: [2, 2, 1], ladder: [3, 4, 5], rounds: [2, 2, 3]
+    focus: "A five-chord folk loop with G, D, Em, C and Am, finished off with a proper festival strum.",
+    bpm: [66, 90],
+    plan: [
+      L("G D", 2, 1, "down", "Campfire pair"),
+      L("G D Em", 2, 1, "beats", "Three-strum folk"),
+      L("G D Em C", 2, 1, "down", "Whole loop, slow"),
+      L("C Am", 1, 2, "down", "Switch drill"),
+      L("G D Em C Am", 2, 1, "down", "Five chords, ringing"),
+      L("G D Em C Am", 1, 2, "beats", "One bar each"),
+      L("G D Em C Am", 1, 2, "island", "Folk festival strum"),
+      T("G D Em C Am", 1, 3, "down", "Belt test")
+    ]
   },
   {
     id: "teal", name: "Teal", colour: "#12958C",
     title: "Blues turnaround",
     focus: "A bluesy turnaround with C7, F, Fm and G7. Listen for the F to Fm colour change; one finger makes all the drama.",
-    tip: "F to Fm is a single finger lift and move. Same hand shape, sadder shade.",
-    chords: ["C7", "F", "Fm", "G7"], bpm: [62, 84], bars: [2, 2, 1], ladder: [2, 3, 4], rounds: [2, 3, 3]
+    bpm: [62, 84],
+    plan: [
+      L("C7 F", 2, 1, "down", "Blues pair"),
+      L("C7 F Fm", 2, 1, "down", "The F to Fm slide"),
+      L("C7 F Fm G7", 2, 1, "beats", "Pulse turnaround"),
+      L("F Fm", 1, 2, "down", "Switch drill"),
+      L("C7 F Fm G7", 1, 2, "down", "One bar each"),
+      L("C7 F Fm G7", 1, 2, "beats", "Steady blues"),
+      L("F Fm C7 G7", 1, 2, "island", "Island shuffle"),
+      T("C7 F Fm G7", 1, 4, "down", "Belt test")
+    ]
   },
   {
     id: "cyan", name: "Cyan", colour: "#1FC3DE",
     title: "Jazz cafe",
     focus: "Jazzy ii-V-I colours: Dm, G7, C and A7, the cosy turnaround that rounds off a thousand standards.",
-    tip: "Dm to G7 is a small step; G7 to C is the homecoming. A7 adds the wink at the end.",
-    chords: ["Dm", "G7", "C", "A7"], bpm: [64, 88], bars: [2, 2, 1], ladder: [2, 3, 4], rounds: [2, 3, 3]
+    bpm: [64, 88],
+    plan: [
+      L("Dm G7", 2, 1, "down", "Two-five"),
+      L("Dm G7 C", 2, 1, "down", "Two-five-one"),
+      L("Dm G7 C", 2, 1, "beats", "Cafe pulse"),
+      L("C A7", 1, 2, "down", "Switch drill"),
+      L("Dm G7 C A7", 2, 1, "down", "Whole loop, slow"),
+      L("Dm G7 C A7", 1, 2, "beats", "One bar each"),
+      L("Dm G7 C A7", 1, 2, "island", "Island jazz"),
+      T("Dm G7 C A7", 1, 4, "down", "Belt test")
+    ]
   },
   {
     id: "blue", name: "Blue", colour: "#2F6BEB",
     title: "D major shine",
     focus: "A bright key with a little extra sparkle: D, A7, D7 and G. Your pinky earns its keep on D7.",
-    tip: "Keep your thumb behind the neck near the middle. It gives every finger more reach.",
-    chords: ["D", "A7", "D7", "G"], bpm: [66, 90], bars: [2, 2, 1], ladder: [2, 3, 4], rounds: [2, 3, 3]
+    bpm: [66, 90],
+    plan: [
+      L("D A7", 2, 1, "down", "D and its seventh"),
+      L("D A7 D7", 2, 1, "beats", "Seventh sparkle"),
+      L("D A7 D7 G", 2, 1, "down", "Whole loop, slow"),
+      L("D7 G", 1, 2, "down", "Switch drill"),
+      L("D A7 D7 G", 1, 2, "down", "One bar each"),
+      L("D A7 D7 G", 1, 2, "beats", "Steady beats"),
+      L("A7 D7 G D", 1, 2, "island", "Island strum"),
+      T("D A7 D7 G", 1, 4, "down", "Belt test")
+    ]
   },
   {
     id: "indigo", name: "Indigo", colour: "#4A3DC0",
     title: "Night drive",
     focus: "The emotional vi-IV-I-V loop in G: Em, C, G and D. Smooth changes, steady pulse, a little moonlight.",
-    tip: "Once the shapes feel automatic, try softening your strum on every second bar.",
-    chords: ["Em", "C", "G", "D"], bpm: [66, 92], bars: [2, 2, 1], ladder: [2, 3, 4], rounds: [2, 3, 3]
+    bpm: [66, 92],
+    plan: [
+      L("Em C", 2, 1, "down", "Two chords, night air"),
+      L("Em C G", 2, 1, "beats", "Night pulse"),
+      L("Em C G D", 2, 1, "down", "Whole loop, slow"),
+      L("G D", 1, 2, "down", "Switch drill"),
+      L("Em C G D", 1, 2, "down", "One bar each"),
+      L("Em C G D", 1, 2, "beats", "Steady drive"),
+      L("C G D Em", 1, 2, "island", "Island drive"),
+      T("Em C G D", 1, 4, "down", "Belt test")
+    ]
   },
   {
     id: "violet", name: "Violet", colour: "#8B46C9",
     title: "Full colour",
     focus: "Five shapes from across the library join forces: F, Bb, C7, Dm and Am, barres and all.",
-    tip: "Bb to C7 is a short hop. Let your index finger stay loose and curved, never flat and tense.",
-    chords: ["F", "Bb", "C7", "Dm", "Am"], bpm: [64, 90], bars: [2, 2, 1], ladder: [3, 4, 5], rounds: [2, 2, 3]
+    bpm: [64, 90],
+    plan: [
+      L("F Bb", 2, 1, "down", "Barre pair"),
+      L("F Bb C7", 2, 1, "down", "Full colour trio"),
+      L("Dm Am", 2, 1, "beats", "Minor corner"),
+      L("F Bb C7 Dm", 2, 1, "down", "Four colours, slow"),
+      L("F Bb C7 Dm Am", 1, 2, "down", "One bar each"),
+      L("F Bb C7 Dm Am", 1, 2, "beats", "Steady palette"),
+      L("Bb C7 Dm Am F", 1, 2, "island", "Island gallery"),
+      T("F Bb C7 Dm Am", 1, 3, "down", "Belt test")
+    ]
   },
   {
     id: "gray", name: "Gray", colour: "#8C919B",
     title: "Speed and stamina",
     focus: "Short one-bar changes at a brisk pace. Six chords, no time to overthink, all in the fingers.",
-    tip: "Keep your strumming hand moving like a pendulum even on the bars you find hard.",
-    chords: ["C", "G", "Am", "F", "Dm", "E7"], bpm: [72, 104], bars: [1, 1, 1], ladder: [3, 4, 6], rounds: [2, 2, 3], testRounds: 4
+    bpm: [72, 104],
+    plan: [
+      L("C G Am", 1, 2, "down", "Warm up, one bar"),
+      L("F Dm E7", 1, 2, "down", "The other three"),
+      L("C G Am F", 1, 2, "beats", "Four-chord sprint"),
+      L("Dm E7", 1, 2, "down", "Switch drill"),
+      L("C G Am F Dm E7", 1, 2, "down", "All six, steady"),
+      L("C G Am F Dm E7", 1, 2, "beats", "Stamina beats"),
+      L("E7 F Dm C Am G", 1, 2, "island", "Island sprint"),
+      T("C G Am F Dm E7", 1, 3, "down", "Belt test")
+    ]
   },
   {
     id: "black", name: "Black", colour: "#1D1A17",
     title: "Black belt recital",
     focus: "The grand tour: all fifteen chords from the library in one loop, one bar each. This is the one you tell people about.",
-    tip: "Breathe. You have practised every single one of these shapes to get here.",
-    chords: ["C", "Am", "F", "G", "Em", "D", "Dm", "E7", "A", "C7", "G7", "A7", "D7", "Fm", "Bb"],
-    bpm: [72, 100], bars: [1, 1, 1], ladder: [3, 6, 15], rounds: [2, 2, 2], testRounds: 3
+    bpm: [72, 100],
+    plan: [
+      L("C Am F G Em", 1, 1, "down", "First five"),
+      L("D Dm E7 A C7", 1, 1, "down", "Second five"),
+      L("G7 A7 D7 Fm Bb", 1, 1, "down", "Last five"),
+      L("C Am F G Em D Dm E7", 1, 1, "island", "Island climb"),
+      L("C Am F G Em D Dm E7 A C7", 1, 1, "down", "Ten in a row"),
+      L("C Am F G Em D Dm E7 A C7 G7 A7 D7 Fm Bb", 1, 1, "down", "All fifteen, once"),
+      L("C Am F G Em D Dm E7 A C7 G7 A7 D7 Fm Bb", 1, 1, "beats", "Dress rehearsal"),
+      T("C Am F G Em D Dm E7 A C7 G7 A7 D7 Fm Bb", 1, 2, "down", "Belt test")
+    ]
   }
 ];
 
-/* Each unit's 15 levels climb in three small steps of five.
-   Step 1: fewer chords, a comfortable tempo.
-   Step 2: one more chord, a little quicker, maybe shorter holds.
-   Step 3: the full loop, changing faster.
-   Level 15 is the belt test: every chord in the unit, longest run. */
+/* Each belt's 8 levels come from its plan. Tempo climbs steadily from the
+   belt's starting BPM to its finishing BPM across the eight levels. */
 UKC.buildLevels = function () {
   const levels = [];
   const per = UKC.LEVELS_PER_BELT;
   UKC.BELTS.forEach((belt, unitIndex) => {
-    const all = belt.chords;
-    const ladder = belt.ladder || [2, 3, all.length];
-    const barsByStep = belt.bars || [2, 2, 1];
-    const roundsByStep = belt.rounds || [2, 3, 3];
-    const testRounds = belt.testRounds || 4;
-
     for (let i = 0; i < per; i++) {
-      const step = i < 5 ? 0 : i < 10 ? 1 : 2;
-      const isTest = i === per - 1;
+      const spec = belt.plan[i];
       const rawBpm = belt.bpm[0] + ((belt.bpm[1] - belt.bpm[0]) * i) / (per - 1);
       const bpm = Math.max(40, Math.round(rawBpm / 2) * 2);
-      const count = isTest ? all.length : Math.min(all.length, ladder[step]);
-      // Once the whole loop is in play, start it on a different chord each level.
-      const shift = step === 2 && !isTest ? (i - 10) % count : 0;
-      const chords = [];
-      for (let k = 0; k < count; k++) chords.push(all[(k + shift) % all.length]);
-      const bars = barsByStep[step];
-      const rounds = isTest ? testRounds : roundsByStep[step];
+      const chords = spec.chords.slice();
+      const bars = spec.bars;
+      const rounds = spec.rounds;
+      const pattern = spec.pattern || "down";
       const beats = rounds * chords.length * bars * 4;
       levels.push({
         key: `${unitIndex}-${i}`,
@@ -357,14 +563,15 @@ UKC.buildLevels = function () {
         index: i,
         belt: belt.id,
         beltName: belt.name,
+        name: spec.name || (spec.test ? "Belt test" : ""),
         chords: chords,
         bpm: bpm,
         bars: bars,
         rounds: rounds,
+        pattern: pattern,
         beats: beats,
         seconds: Math.round((beats * 60) / bpm),
-        step: step,
-        isTest: isTest
+        isTest: !!spec.test
       });
     }
   });

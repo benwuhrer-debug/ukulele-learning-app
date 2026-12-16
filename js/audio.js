@@ -341,6 +341,26 @@ window.UKC = window.UKC || {};
       osc.stop(t + 0.085);
     },
 
+    /* Heads-up before a chord change: a soft rising two-note "ding-ding". */
+    cue(when) {
+      if (muted) return;
+      if (!ensure()) return;
+      const t = Math.max(ctx.currentTime + 0.005, when || 0);
+      [[880, 0, 0.07, 0.075], [1174.66, 0.085, 0.09, 0.095]].forEach((note) => {
+        const freq = note[0], delay = note[1], level = note[2], len = note[3];
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(freq, t + delay);
+        gain.gain.setValueAtTime(0.0001, t + delay);
+        gain.gain.exponentialRampToValueAtTime(level, t + delay + 0.006);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t + delay + len + 0.05);
+        osc.connect(gain).connect(master);
+        osc.start(t + delay);
+        osc.stop(t + delay + len + 0.07);
+      });
+    },
+
     now() {
       if (!ctx) return 0;
       return ctx.currentTime;

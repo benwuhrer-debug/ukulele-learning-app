@@ -154,7 +154,7 @@
       <div>
         <p class="eyebrow">The practice room</p>
         <h1>Collect every belt, <span class="accent">one chord at a time</span></h1>
-        <p class="lede">Twenty units, each teaching one new skill in 15 short levels. Finish a level with 2 stars or more and it counts towards your next belt.</p>
+        <p class="lede">Twenty belts, each one new skill in 8 varied levels: new chords, strum patterns, switch drills and a belt test. Finish a level with 2 stars or more and it counts towards your next belt.</p>
       </div>
       <div class="practice-switch" role="tablist" aria-label="Practice style">
         <button type="button" role="tab" data-ptab="belts" id="ptabBelts" class="is-active" aria-selected="true">Belt path</button>
@@ -219,9 +219,18 @@
           <span></span><span></span><span></span><span></span>
         </div>
 
+        <div class="strum-strip" id="strumStrip" hidden>
+          <span class="strum-kicker">Strum</span>
+          <span class="strum-label" id="strumLabel">Island strum</span>
+          <span class="strum-arrows" id="strumArrows" aria-hidden="true"></span>
+        </div>
+
         <div class="next-up" id="nextUp">
-          <span class="next-label">Next up</span>
-          <div class="next-chord">
+          <div class="next-info">
+            <span class="next-label" id="nextLabel">Next chord</span>
+            <span class="next-when" id="nextWhen"></span>
+          </div>
+          <div class="next-chord" id="nextChord">
             <span class="next-name" id="nextName">Am</span>
             <div class="next-diagram" id="nextDiagram"></div>
           </div>

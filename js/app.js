@@ -7,7 +7,7 @@
 (function () {
   "use strict";
 
-  const { CHORDS, PROGRESSIONS, SONGS, TUNING, BELTS, LEVELS, LEVELS_PER_BELT, STRING_NAMES, OPEN_NOTES, NOTE_SCALE, FINGER_NAMES, audio } = UKC;
+  const { CHORDS, PROGRESSIONS, SONGS, TUNING, BELTS, LEVELS, LEVELS_PER_BELT, STRUM_PATTERNS, STRING_NAMES, OPEN_NOTES, NOTE_SCALE, FINGER_NAMES, audio } = UKC;
   const byId = Object.fromEntries(CHORDS.map((c) => [c.id, c]));
   const STORAGE_KEY = "ukc-for-boob-v1";
   const $ = (sel, root) => (root || document).querySelector(sel);
@@ -16,7 +16,10 @@
 
   /* ------------------------------------------------------------------ store */
 
+  const LAYOUT = 2; // belt path layout: 8 varied levels per belt (layout 1 had 15)
+
   const defaults = {
+    layout: LAYOUT,
     seconds: 0,
     sessions: 0,
     learned: [],
@@ -56,20 +59,54 @@
     return clean;
   }
 
+  // Layout 1 had 15 near-identical levels per belt. Layout 2 has 8 varied ones.
+  // Carry every earned belt over in full, and scale partial progress in the belt
+  // the learner was working on so nothing feels lost.
+  function migrateLegacyProgress(stars, verified) {
+    const oldPer = 15;
+    const newPer = LEVELS_PER_BELT;
+    let totalOld = 0;
+    Object.keys(stars).forEach((key) => { if (stars[key] >= 2) totalOld += 1; });
+    const beltsOld = Math.floor(totalOld / oldPer);
+    const nextStars = {};
+    const nextVerified = {};
+    for (let u = 0; u < BELTS.length; u++) {
+      let oldMastered = 0;
+      for (let i = 0; i < oldPer; i++) if ((stars[`${u}-${i}`] || 0) >= 2) oldMastered += 1;
+      if (oldMastered === 0) continue;
+      const newMastered = (oldMastered >= oldPer || u < beltsOld)
+        ? newPer
+        : Math.floor((oldMastered * newPer) / oldPer);
+      for (let i = 0; i < newMastered; i++) {
+        nextStars[`${u}-${i}`] = 2;
+        if (verified[`${u}-${i}`]) nextVerified[`${u}-${i}`] = true;
+      }
+    }
+    return { stars: nextStars, verified: nextVerified };
+  }
+
   function loadStore() {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
       if (!raw) return { ...defaults, stars: {}, verified: {} };
       const parsed = JSON.parse(raw);
+      let stars = cleanStars(parsed.stars);
+      let verified = cleanVerified(parsed.verified);
+      if (parsed.layout !== LAYOUT) {
+        const migrated = migrateLegacyProgress(stars, verified);
+        stars = migrated.stars;
+        verified = migrated.verified;
+      }
       return {
         ...defaults,
         ...parsed,
+        layout: LAYOUT,
         learned: Array.isArray(parsed.learned) ? parsed.learned.filter((id) => byId[id]) : [],
         custom: Array.isArray(parsed.custom) ? parsed.custom.filter((id) => byId[id]) : defaults.custom,
         practiceTab: parsed.practiceTab === "free" ? "free" : "belts",
-        stars: cleanStars(parsed.stars),
+        stars: stars,
         micCheck: parsed.micCheck === true,
-        verified: cleanVerified(parsed.verified)
+        verified: verified
       };
     } catch (err) {
       return { ...defaults, stars: {}, verified: {} };
@@ -85,6 +122,7 @@
   }
 
   const store = loadStore();
+  saveStore(); // keep cleaned fields and any progress migration persisted straight away
 
   /* ------------------------------------------------------------------ helpers */
 
@@ -369,6 +407,7 @@
     labelTick: 0,
     level: null,
     memory: false,
+    pattern: "down",       // strum feel for the current run: down, beats or island
     micRun: null           // listening state while a mic-checked level is playing
   };
   const BEATS_PER_BAR = 4;
@@ -763,15 +802,19 @@
       const unlocked = isLevelUnlocked(lv);
       const selected = lv.key === selectedKey;
       const stateClassRow = !unlocked ? " is-locked" : best >= 2 ? " is-done" : " is-open";
+      const pat = patternInfo(lv.pattern);
       const title = lv.isTest ? "Belt test" : lv.chords.join(" · ");
-      const meta = `${lv.bpm} BPM · ${lv.bars} bar${lv.bars === 1 ? "" : "s"} each · ${plural(lv.rounds, "round")} · about ${formatSeconds(lv.seconds)}`;
+      const patNote = lv.pattern !== "down" ? `${pat.label} · ` : "";
+      const meta = `${patNote}${lv.bpm} BPM · ${lv.bars} bar${lv.bars === 1 ? "" : "s"} each · ${plural(lv.rounds, "round")} · about ${formatSeconds(lv.seconds)}`;
       const micOk = isVerified(lv.key);
       const end = best > 0
         ? `<span class="level-end-col">${starRow(best, "stars-sm")}${micOk ? `<span class="level-mic" title="Mic verified: the app heard you play this level">${MIC_TICK}Mic</span>` : ""}</span>`
         : unlocked
           ? `<span class="level-go">${selected ? "Ready" : "Play"}</span>`
           : `<span class="level-lock" aria-hidden="true"><svg viewBox="0 0 20 20"><rect x="4.5" y="9" width="11" height="8" rx="2.2" fill="currentColor"/><path d="M7 9V6.8a3 3 0 0 1 6 0V9" fill="none" stroke="currentColor" stroke-width="1.8"/></svg></span>`;
-      const testTag = lv.isTest ? ` <em>${lv.chords.length} chords</em>` : "";
+      const testTag = lv.isTest
+        ? ` <em>${lv.chords.length} chords</em>`
+        : lv.name ? ` <em>${escapeHtml(lv.name)}</em>` : "";
       return `
         <li>
           <button type="button" class="level-row${stateClassRow}${lv.isTest ? " is-test" : ""}${selected ? " is-selected" : ""}" data-level="${lv.key}" aria-pressed="${selected}" ${unlocked ? "" : "disabled"} title="${unlocked ? `Level ${lv.index + 1}: ${escapeHtml(title)}${micOk ? " (mic verified)" : ""}` : "Finish the level before this one first"}">
@@ -884,13 +927,74 @@
     $("#dialSub").textContent = `${plural(fingers, "finger")} down · ${plural(openCount, "string")} open`;
   }
 
+  function patternInfo(id) {
+    return STRUM_PATTERNS[id] || STRUM_PATTERNS.down;
+  }
+
+  // Shows the strum pattern strip on pattern levels. barBeat (0 to 4, may be
+  // fractional) lights the arrow being played; leave it out when idle.
+  function updateStrumStrip(patternId, barBeat) {
+    const strip = $("#strumStrip");
+    if (!strip) return;
+    const info = patternInfo(patternId);
+    const show = !!patternId && patternId !== "down" && store.practiceTab !== "free";
+    strip.hidden = !show;
+    if (!show) {
+      strip.dataset.pattern = "";
+      return;
+    }
+    strip.title = info.hint;
+    strip.setAttribute("aria-label", `Strum pattern: ${info.label}. ${info.hint}`);
+    const arrows = $("#strumArrows");
+    if (strip.dataset.pattern !== patternId) {
+      strip.dataset.pattern = patternId;
+      $("#strumLabel").textContent = info.label;
+      arrows.innerHTML = info.arrows
+        .map((a) => `<span class="strum-arrow${a === "↑" ? " is-up" : ""}">${a}</span>`)
+        .join("");
+    }
+    let active = 0;
+    if (barBeat !== undefined) {
+      for (let i = 0; i < info.beats.length; i++) {
+        if (info.beats[i] <= barBeat + 0.001) active = i;
+      }
+    }
+    const nodes = arrows.children;
+    for (let i = 0; i < nodes.length; i++) nodes[i].classList.toggle("is-on", i === active);
+  }
+
   function updateNextPreview(chord, show) {
     const nextUp = $("#nextUp");
-    nextUp.classList.toggle("is-hidden", !show);
-    nextUp.setAttribute("aria-hidden", String(!show));
+    const nextChord = $("#nextChord");
+    nextUp.classList.toggle("is-blind", !show);
+    if (nextChord) nextChord.setAttribute("aria-hidden", String(!show));
     if (!chord) return;
     $("#nextName").textContent = chord.id;
     $("#nextDiagram").innerHTML = chordSVG(chord, { labels: false });
+  }
+
+  // Counts the beats down to the next chord change. The card lights up one bar
+  // before the change and pulses on the final beat; the strum arrows follow the bar.
+  function updateChangeCue(now) {
+    const nextUp = $("#nextUp");
+    const when = $("#nextWhen");
+    if (!nextUp || !when) return;
+    if (now < practice.startTime) {
+      when.textContent = "Get ready…";
+      nextUp.classList.add("is-imminent");
+      nextUp.classList.remove("is-last");
+      return;
+    }
+    const beatSec = 60 / practice.bpm;
+    const beatsPerChord = practice.bars * BEATS_PER_BAR;
+    const pos = Math.max(0, (now - practice.startTime) / beatSec);
+    const beatInChord = pos % beatsPerChord;
+    const left = beatsPerChord - beatInChord;
+    const n = Math.max(1, Math.ceil(left - 0.03));
+    when.textContent = n === 1 ? "Change in 1 beat" : `Change in ${n} beats`;
+    nextUp.classList.toggle("is-imminent", n <= 4);
+    nextUp.classList.toggle("is-last", n <= 1);
+    updateStrumStrip(practice.pattern, pos % BEATS_PER_BAR);
   }
 
   function setDots(activeBeat) {
@@ -925,9 +1029,13 @@
 
     if (practice.running) {
       const hideNext = !store.showNext || (practice.mode === "level" && practice.memory);
-      $("#nextUp").classList.toggle("is-hidden", hideNext);
+      $("#nextUp").classList.toggle("is-blind", hideNext);
       return;
     }
+
+    // Idle: no change countdown ticking, just the selected chord and (if any) pattern.
+    $("#nextUp").classList.remove("is-imminent", "is-last");
+    $("#nextWhen").textContent = "";
 
     if (store.practiceTab === "free") {
       const prog = activeProg();
@@ -937,22 +1045,27 @@
       $("#levelProgress").hidden = true;
       updateDial(chords.length ? byId[chords[0]] : null, false);
       updateNextPreview(chords.length > 1 ? byId[chords[1 % chords.length]] : null, store.showNext);
+      updateStrumStrip("down", undefined);
       $("#sessionNote").textContent = "Space bar starts and stops too. Free strum never changes your belts.";
     } else {
       const lv = activeLevel();
       const belt = BELTS[lv.unitIndex];
       const unlocked = isLevelUnlocked(lv);
+      const pat = patternInfo(lv.pattern);
       $("#stageBpm").textContent = `${lv.bpm} BPM`;
       $("#stageLabel").textContent = `Level ${lv.index + 1} of ${LEVELS_PER_BELT} · ${belt.name} belt`;
       $("#levelProgress").hidden = false;
       updateLevelProgress(0);
       updateDial(byId[lv.chords[0]], memoryMode);
       updateNextPreview(byId[lv.chords[1 % lv.chords.length]], store.showNext && !memoryMode);
+      updateStrumStrip(lv.pattern, undefined);
       const micOn = store.micCheck && micSupported;
       $("#sessionNote").textContent = unlocked
         ? micOn
           ? `About ${formatSeconds(lv.seconds)} · mic check is on: demo strums are silent, stars need the mic to hear you`
-          : `About ${formatSeconds(lv.seconds)} · ${memoryMode ? "from memory: finish it for 3 stars" : "finish it for 2 stars, or try from memory for 3"}`
+          : lv.pattern !== "down"
+            ? `About ${formatSeconds(lv.seconds)} · ${pat.hint}`
+            : `About ${formatSeconds(lv.seconds)} · ${memoryMode ? "from memory: finish it for 3 stars" : "finish it for 2 stars, or try from memory for 3"}`
         : "Locked for now. Earn the belt before it to open this level.";
     }
     syncTransportUi();
@@ -1028,12 +1141,32 @@
       const beatInBar = practice.beatCounter % BEATS_PER_BAR;
       const isChordStart = beatInChord === 0;
 
-      if (store.mingle) audio.tick(practice.nextTime, beatInBar === 0);
-      if (isChordStart) {
-        // With the mic listening the demo stays quiet, otherwise it would hear the app play for you.
-        const demoQuiet = practice.mode === "level" && !!practice.micRun;
+      // On the beat before each chord change, a soft rising cue replaces the plain tick.
+      const beforeChange = practice.beatCounter % beatsPerChord === beatsPerChord - 1 && practice.beatCounter + 1 < limit;
+      if (store.mingle) {
+        if (beforeChange) audio.cue(practice.nextTime);
+        else audio.tick(practice.nextTime, beatInBar === 0);
+      }
+
+      // Demo strums. With the mic listening they stay quiet, otherwise the mic
+      // would hear the app play the chord for you.
+      const demoQuiet = practice.mode === "level" && !!practice.micRun;
+      if (!demoQuiet) {
         const chord = byId[practice.chords[chordIdx]];
-        if (chord && !demoQuiet) audio.strum(chord, practice.nextTime + 0.012);
+        const pat = patternInfo(practice.pattern);
+        if (chord) {
+          if (pat.strums) {
+            const secPerBeat = 60 / practice.bpm;
+            pat.strums.forEach((s) => {
+              if (s.at >= beatInBar && s.at < beatInBar + 1) {
+                const when = practice.nextTime + (s.at - beatInBar) * secPerBeat + 0.012;
+                audio.strum(chord, when, { up: s.up, gain: s.up ? 0.21 : 0.29, spread: s.up ? 0.022 : 0.028 });
+              }
+            });
+          } else if (isChordStart) {
+            audio.strum(chord, practice.nextTime + 0.012);
+          }
+        }
       }
       practice.events.push({ time: practice.nextTime, chordIdx, beatInBar, isChordStart });
       practice.nextTime += 60 / practice.bpm;
@@ -1062,6 +1195,9 @@
       }
       setDots(ev.beatInBar);
     }
+
+    // countdown to the next chord change, plus the moving strum-pattern arrow
+    updateChangeCue(now);
 
     // smooth progress around the dial for the current beat
     const beatSec = 60 / practice.bpm;
@@ -1128,6 +1264,7 @@
       return;
     }
     closeResult();
+    practice.pattern = "down";
     beginTransport(prog.chords, store.bpm, store.bars, "free", null, false, 0);
 
     $("#stageLabel").textContent = `Playing · ${prog.name}`;
@@ -1231,6 +1368,7 @@
   }
 
   function startLevelTransport(lv, run) {
+    practice.pattern = lv.pattern || "down";
     beginTransport(lv.chords, lv.bpm, lv.bars, "level", lv, memoryMode, lv.beats, run ? MIC_LEAD : 0);
     practice.micRun = run || null;
 
@@ -1303,6 +1441,7 @@
     practice.mode = "free";
     practice.level = null;
     practice.memory = false;
+    practice.pattern = "down";
     if (practice.micRun) {
       audio.micStop();
       practice.micRun = null;
@@ -1861,7 +2000,9 @@
       saveStore();
       if (practice.running) {
         const hide = !store.showNext || (practice.mode === "level" && practice.memory);
-        $("#nextUp").classList.toggle("is-hidden", hide);
+        $("#nextUp").classList.toggle("is-blind", hide);
+        const nextChord = $("#nextChord");
+        if (nextChord) nextChord.setAttribute("aria-hidden", String(hide));
       } else {
         updateStageChrome();
       }

@@ -1446,34 +1446,146 @@ input[type="range"]::-moz-range-thumb {
   box-shadow: 0 0 0 5px rgba(70, 37, 63, 0.14);
 }
 
+/* Strum pattern strip: only shown on pattern levels (Steady beats, Island strum) */
+
+.strum-strip {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin: 2px 0 12px;
+  padding: 7px 14px 7px 12px;
+  border-radius: 999px;
+  background: rgba(70, 37, 63, 0.055);
+  border: 1px solid var(--line);
+}
+
+.strum-kicker {
+  font-size: 0.66rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+}
+
+.strum-label {
+  font-size: 0.82rem;
+  font-weight: 800;
+  color: var(--plum);
+  white-space: nowrap;
+}
+
+.strum-arrows {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 2px;
+}
+
+.strum-arrow {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 26px;
+  border-radius: 8px;
+  background: rgba(70, 37, 63, 0.06);
+  color: var(--ink-soft);
+  font-size: 1rem;
+  font-weight: 800;
+  line-height: 1;
+  transition: transform 0.15s var(--ease), background 0.15s, color 0.15s, box-shadow 0.15s;
+}
+
+.strum-arrow.is-up {
+  color: var(--coral-deep);
+}
+
+.strum-arrow.is-on {
+  background: var(--coral);
+  color: #fff8ee;
+  transform: translateY(-2px) scale(1.06);
+  box-shadow: 0 6px 12px -6px rgba(200, 81, 58, 0.8);
+}
+
+.strum-arrow.is-up.is-on {
+  background: var(--mango);
+  color: #3a2412;
+}
+
+/* Next chord card with the change countdown */
+
 .next-up {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: 14px;
+  min-width: 250px;
   padding: 10px 18px 10px 20px;
   border-radius: 20px;
   background: var(--paper-soft);
-  border: 1px solid var(--line);
-  transition: opacity 0.25s;
+  border: 1.5px solid var(--line);
+  transition: background 0.25s, border-color 0.25s, box-shadow 0.25s;
 }
 
-.next-up.is-hidden {
-  opacity: 0;
-  pointer-events: none;
+.next-info {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 0;
 }
 
 .next-label {
-  font-size: 0.76rem;
+  font-size: 0.72rem;
   font-weight: 800;
-  letter-spacing: 0.1em;
+  letter-spacing: 0.11em;
   text-transform: uppercase;
   color: var(--ink-faint);
+  white-space: nowrap;
+}
+
+.next-when {
+  font-size: 0.86rem;
+  font-weight: 800;
+  line-height: 1.25;
+  color: var(--plum);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.next-when:empty {
+  display: none;
 }
 
 .next-chord {
   display: flex;
   align-items: center;
   gap: 10px;
+  margin-left: auto;
+}
+
+.next-up.is-blind .next-chord {
+  display: none;
+}
+
+.next-up.is-imminent {
+  border-color: rgba(224, 106, 78, 0.55);
+  background: #fff3eb;
+  box-shadow: 0 10px 24px -18px rgba(200, 81, 58, 0.65);
+}
+
+.next-up.is-imminent .next-label,
+.next-up.is-imminent .next-when,
+.next-up.is-imminent .next-name {
+  color: var(--coral-deep);
+}
+
+.next-up.is-last {
+  border-color: var(--coral);
+  animation: cuePulse 0.5s ease-in-out infinite alternate;
+}
+
+@keyframes cuePulse {
+  from { background: #fff3eb; box-shadow: 0 0 0 0 rgba(224, 106, 78, 0); }
+  to { background: #ffe7d8; box-shadow: 0 0 0 6px rgba(224, 106, 78, 0.14); }
 }
 
 .next-name {
@@ -3305,6 +3417,10 @@ input[type="range"]::-moz-range-thumb {
   .stage { padding: 22px 16px 26px; min-height: 0; }
   .dial-diagram { height: 168px; }
   .dial-diagram svg { height: 164px; }
+  .strum-strip { flex-wrap: wrap; justify-content: center; gap: 4px 8px; max-width: 100%; padding: 7px 12px; border-radius: 18px; }
+  .strum-kicker { display: none; }
+  .strum-arrow { width: 22px; height: 24px; }
+  .next-up { min-width: 0; max-width: 100%; padding: 9px 14px; gap: 10px; }
 
   .belt-path { padding: 18px 16px 12px; border-radius: 22px; }
   .belt-next-title { font-size: 1.24rem; }
