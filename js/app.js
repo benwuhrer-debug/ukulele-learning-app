@@ -1,0 +1,1517 @@
+/* ==========================================================================
+   app.js - Ukulele Center for Boob
+   Everything is drawn from data.js, sound comes from audio.js, progress is
+   kept in this browser's localStorage. No build step, no server needed.
+   ========================================================================== */
+
+(function () {
+  "use strict";
+
+  const { CHORDS, PROGRESSIONS, SONGS, TUNING, BELTS, LEVELS, LEVELS_PER_BELT, STRING_NAMES, OPEN_NOTES, NOTE_SCALE, FINGER_NAMES, audio } = UKC;
+  const byId = Object.fromEntries(CHORDS.map((c) => [c.id, c]));
+  const STORAGE_KEY = "ukc-for-boob-v1";
+  const $ = (sel, root) => (root || document).querySelector(sel);
+  const $$ = (sel, root) => Array.from((root || document).querySelectorAll(sel));
+  const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  /* ------------------------------------------------------------------ store */
+
+  const defaults = {
+    seconds: 0,
+    sessions: 0,
+    learned: [],
+    streak: 0,
+    lastDay: null,
+    muted: false,
+    bpm: 72,
+    bars: 2,
+    progression: "four",
+    mingle: true,
+    showNext: true,
+    custom: ["C", "G", "Am", "F"],
+    practiceTab: "belts",   // "belts" or "free"
+    stars: {}               // level key ("unit-level", zero based) -> best stars 0-3
+  };
+
+  function cleanStars(raw) {
+    const clean = {};
+    if (!raw || typeof raw !== "object") return clean;
+    Object.keys(raw).forEach((key) => {
+      if (/^\d+-\d+$/.test(key)) {
+        const value = Math.max(0, Math.min(3, Math.floor(Number(raw[key]) || 0)));
+        if (value > 0) clean[key] = value;
+      }
+    });
+    return clean;
+  }
+
+  function loadStore() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return { ...defaults, stars: {} };
+      const parsed = JSON.parse(raw);
+      return {
+        ...defaults,
+        ...parsed,
+        learned: Array.isArray(parsed.learned) ? parsed.learned.filter((id) => byId[id]) : [],
+        custom: Array.isArray(parsed.custom) ? parsed.custom.filter((id) => byId[id]) : defaults.custom,
+        practiceTab: parsed.practiceTab === "free" ? "free" : "belts",
+        stars: cleanStars(parsed.stars)
+      };
+    } catch (err) {
+      return { ...defaults, stars: {} };
+    }
+  }
+
+  function saveStore() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(store));
+    } catch (err) {
+      /* private mode or blocked storage: the app still works, just forgets */
+    }
+  }
+
+  const store = loadStore();
+
+  /* ------------------------------------------------------------------ helpers */
+
+  function escapeHtml(text) {
+    return String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  }
+
+  function localDay(date) {
+    const y = date.getFullYear();
+    const m = String(date.getMonth() + 1).padStart(2, "0");
+    const d = String(date.getDate()).padStart(2, "0");
+    return `${y}-${m}-${d}`;
+  }
+
+  function formatClock(totalSeconds) {
+    const s = Math.max(0, Math.floor(totalSeconds));
+    const m = Math.floor(s / 60);
+    return `${m}:${String(s % 60).padStart(2, "0")}`;
+  }
+
+  const qualityLabel = { major: "major", minor: "minor", seventh: "7th" };
+  const badgeClass = { major: "badge-major", minor: "badge-minor", seventh: "badge-seventh" };
+
+  let toastTimer = null;
+  function toast(message) {
+    const el = $("#toast");
+    el.textContent = message;
+    el.classList.add("is-on");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove("is-on"), 2400);
+  }
+
+  /* ------------------------------------------------------------- chord diagram */
+
+  function chordSVG(chord, opts) {
+    const options = opts || {};
+    const labels = options.labels !== false;
+    const xs = [30, 50, 70, 90];
+    const nutY = 36;
+    const gap = 21;
+    const bottomY = nutY + 5 * gap;
+    const height = labels ? 158 : 146;
+    const parts = [];
+
+    parts.push(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 ${height}" role="img" aria-label="${escapeHtml(chord.id)} chord diagram: ${chord.frets.map((f) => (f === 0 ? "open" : `fret ${f}`)).join(", ")} from G to A">`);
+
+    // strings
+    xs.forEach((x, i) => {
+      parts.push(`<line class="dg-string${i === 0 ? " is-top" : ""}" x1="${x}" y1="9" x2="${x}" y2="${bottomY}"/>`);
+    });
+    // frets
+    for (let f = 0; f <= 5; f++) {
+      const y = nutY + f * gap;
+      parts.push(`<line class="dg-fret" x1="21" y1="${y}" x2="99" y2="${y}"/>`);
+    }
+    // nut
+    parts.push(`<line class="dg-nut" x1="21" y1="${nutY}" x2="99" y2="${nutY}" stroke-width="5"/>`);
+
+    // markers
+    chord.frets.forEach((fret, i) => {
+      const x = xs[i];
+      if (fret === 0) {
+        parts.push(`<circle class="dg-open" cx="${x}" cy="20" r="4.4"/>`);
+      } else {
+        const cy = nutY + (fret - 0.5) * gap;
+        parts.push(`<circle class="dg-dot-ring" cx="${x}" cy="${cy}" r="12.5"/>`);
+        parts.push(`<circle class="dg-dot" cx="${x}" cy="${cy}" r="9.6"/>`);
+        const finger = chord.fingers[i];
+        if (finger) parts.push(`<text class="dg-finger" x="${x}" y="${cy + 4}">${finger}</text>`);
+      }
+    });
+
+    if (labels) {
+      STRING_NAMES.forEach((name, i) => {
+        parts.push(`<text class="dg-string-label" x="${xs[i]}" y="153">${name}</text>`);
+      });
+    }
+    parts.push("</svg>");
+    return parts.join("");
+  }
+
+  function chordNotes(chord) {
+    const seen = [];
+    chord.frets.forEach((fret, i) => {
+      const base = NOTE_SCALE.indexOf(OPEN_NOTES[i]);
+      const name = NOTE_SCALE[(base + fret) % 12];
+      if (!seen.includes(name)) seen.push(name);
+    });
+    return seen;
+  }
+
+  /* ------------------------------------------------------------------ stats UI */
+
+  function updateStats() {
+    const known = store.learned.length;
+    const total = CHORDS.length;
+    const pct = Math.round((known / total) * 100);
+    const minutes = store.seconds > 0 ? Math.max(1, Math.round(store.seconds / 60)) : 0;
+
+    $("#statStreak").textContent = store.streak;
+    $("#statMinutes").textContent = minutes;
+    $("#statChords").textContent = known;
+
+    const label = $("#knownLabel");
+    if (label) {
+      label.textContent = known === 0 ? `0 of ${total} chords under your belt` : known === total ? `All ${total} chords under your belt. Show-off.` : `${known} of ${total} chords under your belt`;
+      $("#knownPct").textContent = `${pct}%`;
+      $("#knownFill").style.width = `${pct}%`;
+    }
+    updateMiniBelt();
+  }
+
+  function updateSoundButton() {
+    const btn = $("#soundToggle");
+    btn.setAttribute("aria-pressed", String(!store.muted));
+    btn.title = store.muted ? "Sound off. Click to unmute." : "Sound on. Click to mute.";
+    audio.setMuted(store.muted);
+  }
+
+  /* ------------------------------------------------------------------ LEARN view */
+
+  let selectedChord = "C";
+  let activeFilter = "all";
+
+  function spotlightMarkup(chord) {
+    const known = store.learned.includes(chord.id);
+    const fingers = [];
+    const openStrings = [];
+
+    chord.frets.forEach((fret, i) => {
+      if (fret === 0) openStrings.push(STRING_NAMES[i]);
+      else fingers.push({ finger: chord.fingers[i], string: STRING_NAMES[i], fret });
+    });
+
+    let fingerHtml = fingers
+      .map((f) => `<li><span class="dot">${f.finger || "•"}</span><span><strong>${FINGER_NAMES[f.finger] || "Finger"}</strong> on the ${f.string} string, fret ${f.fret}</span></li>`)
+      .join("");
+    if (openStrings.length) {
+      const s = openStrings.join(", ");
+      fingerHtml += `<li><span class="dot open">○</span><span><strong>${s}</strong> ${openStrings.length > 1 ? "strings ring" : "string rings"} open</span></li>`;
+    }
+
+    return `
+      <div class="spot-head">
+        <span class="spot-kicker">Chord spotlight</span>
+        <span class="badge ${badgeClass[chord.quality]}">${qualityLabel[chord.quality]}</span>
+      </div>
+      <div class="spot-name-row">
+        <div class="spot-name">${chord.id}</div>
+        <div class="spot-sub">${chord.id} ${qualityLabel[chord.quality]}</div>
+      </div>
+      <div class="spot-diagram pulse">${chordSVG(chord, { labels: true })}</div>
+      <div class="spot-notes">${chordNotes(chord).map((n) => `<span>${n}</span>`).join("")}</div>
+      <ul class="finger-list">${fingerHtml}</ul>
+      <p class="spot-tip"><strong>Try this:</strong> ${chord.tip}</p>
+      <div class="spot-actions">
+        <button class="btn btn-primary" type="button" data-action="hear">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 8h2.6L10 5.2v9.6L6.6 12H4z" fill="currentColor"/><path d="M12.6 7.6a3.4 3.4 0 0 1 0 4.8M14.6 5.6a6.2 6.2 0 0 1 0 8.8" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg>
+          Hear it
+        </button>
+        <button class="btn btn-known" type="button" data-action="know" aria-pressed="${known}">${known ? "✓ You know this" : "I know this"}</button>
+      </div>`;
+  }
+
+  function renderSpotlight(animate) {
+    const chord = byId[selectedChord];
+    const el = $("#spotlight");
+    el.innerHTML = spotlightMarkup(chord);
+    if (!animate) {
+      const diagram = $(".spot-diagram", el);
+      if (diagram) diagram.classList.remove("pulse");
+    }
+  }
+
+  function renderGrid() {
+    const grid = $("#chordGrid");
+    const list = CHORDS.filter((c) => activeFilter === "all" || c.quality === activeFilter);
+    if (!list.length) {
+      grid.innerHTML = `<div class="library-empty">No chords in this family yet. Try another filter.</div>`;
+      return;
+    }
+    grid.innerHTML = list
+      .map((c, i) => {
+        const known = store.learned.includes(c.id);
+        const selected = c.id === selectedChord;
+        return `
+        <button class="chord-card${selected ? " is-selected" : ""}${known ? " is-known" : ""}" type="button" data-chord="${c.id}" aria-pressed="${selected}" style="animation-delay:${Math.min(i * 22, 330)}ms" title="Hear ${c.id} and see the fingering">
+          <span class="card-flag" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="m3.2 8.4 3.1 3.1 6.5-6.6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+          ${chordSVG(c, { labels: false })}
+          <span class="chord-card-name">${c.id}</span>
+          <span class="chord-card-type">${qualityLabel[c.quality]}</span>
+        </button>`;
+      })
+      .join("");
+  }
+
+  function selectChord(id, opts) {
+    const options = opts || {};
+    if (!byId[id]) return;
+    selectedChord = id;
+    renderSpotlight(true);
+    $$(".chord-card").forEach((card) => {
+      const on = card.dataset.chord === id;
+      card.classList.toggle("is-selected", on);
+      card.setAttribute("aria-pressed", String(on));
+    });
+    if (options.play) {
+      audio.unlock();
+      audio.strum(byId[id]);
+    }
+    if (options.reveal) {
+      const spot = $("#spotlight");
+      const r = spot.getBoundingClientRect();
+      if (r.top < 70 || r.bottom < 120) spot.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "center" });
+    }
+  }
+
+  function toggleKnown(id) {
+    const idx = store.learned.indexOf(id);
+    if (idx === -1) {
+      store.learned.push(id);
+      toast(`${id} added to your known chords`);
+    } else {
+      store.learned.splice(idx, 1);
+      toast(`${id} moved back to the learning pile`);
+    }
+    saveStore();
+    updateStats();
+    // Re-render the spotlight quietly so the badge and buttons match, without replaying the pop animation.
+    if (id === selectedChord) renderSpotlight(false);
+    $$(".chord-card").forEach((card) => card.classList.toggle("is-known", store.learned.includes(card.dataset.chord)));
+  }
+
+  /* ------------------------------------------------------------------ navigation */
+
+  const VIEWS = ["learn", "practice", "songs", "tune"];
+  let currentView = "learn";
+
+  function go(view) {
+    if (!VIEWS.includes(view)) return;
+    if (currentView === "practice" && view !== "practice" && practice.running) stopPractice(true);
+    currentView = view;
+
+    $$(".view").forEach((section) => section.classList.toggle("is-active", section.id === `view-${view}`));
+    $$(".tab").forEach((tab) => {
+      const on = tab.dataset.go === view;
+      tab.classList.toggle("is-active", on);
+      tab.setAttribute("aria-selected", String(on));
+    });
+
+    if (view === "practice") refreshPracticeUI();
+    if (view === "songs") closeSong();
+
+    try {
+      history.replaceState(null, "", `#${view}`);
+    } catch (err) { /* some browsers block on file://, harmless */ }
+    if (!reduceMotion) window.scrollTo({ top: 0, behavior: "smooth" });
+    else window.scrollTo(0, 0);
+  }
+
+
+  /* ------------------------------------------------------------------ PRACTICE view */
+
+  const practice = {
+    running: false,
+    mode: "free",          // "free" or "level"
+    chords: [],
+    bpm: 72,
+    bars: 2,
+    beatCounter: 0,
+    totalBeats: 0,
+    nextTime: 0,
+    startTime: 0,
+    endTime: 0,
+    events: [],
+    timerId: null,
+    rafId: null,
+    startedAt: 0,
+    lastEvent: null,
+    lastNoteTime: 0,
+    labelTick: 0,
+    level: null,
+    memory: false
+  };
+  const BEATS_PER_BAR = 4;
+
+  let viewUnit = 0;            // which belt unit the left panel is showing
+  let selectedLevelKey = null; // level currently loaded on the stage
+  let memoryMode = false;      // hide the diagrams to play for a third star
+
+  function clock() {
+    const audioNow = audio.now();
+    return audioNow > 0 ? audioNow : performance.now() / 1000;
+  }
+
+  function formatSeconds(total) {
+    if (total < 60) return `${total}s`;
+    const m = Math.floor(total / 60);
+    const s = total % 60;
+    return s ? `${m}m ${s}s` : `${m}m`;
+  }
+
+  function plural(n, word) {
+    return `${n} ${word}${n === 1 ? "" : "s"}`;
+  }
+
+  /* ---- belts, units and levels ---- */
+
+  function beltInk(hex) {
+    const value = hex.replace("#", "");
+    const r = parseInt(value.slice(0, 2), 16) / 255;
+    const g = parseInt(value.slice(2, 4), 16) / 255;
+    const b = parseInt(value.slice(4, 6), 16) / 255;
+    const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    return lum > 0.58 ? "#2d1d28" : "#fffaf2";
+  }
+
+  function levelBest(key) { return store.stars[key] || 0; }
+
+  function masteredCount() {
+    let n = 0;
+    LEVELS.forEach((lv) => { if (levelBest(lv.key) >= 2) n += 1; });
+    return n;
+  }
+
+  function beltsEarned() {
+    return Math.min(BELTS.length, Math.floor(masteredCount() / LEVELS_PER_BELT));
+  }
+
+  function activeUnitIndex() {
+    return Math.min(beltsEarned(), BELTS.length - 1);
+  }
+
+  function unitLevels(u) {
+    return LEVELS.slice(u * LEVELS_PER_BELT, (u + 1) * LEVELS_PER_BELT);
+  }
+
+  function unitMastered(u) {
+    return unitLevels(u).filter((lv) => levelBest(lv.key) >= 2).length;
+  }
+
+  function isLevelUnlocked(lv) {
+    const active = activeUnitIndex();
+    if (lv.unitIndex < active) return true;
+    if (lv.unitIndex > active) return false;
+    if (beltsEarned() >= BELTS.length) return true;
+    if (lv.index === 0) return true;
+    const previous = LEVELS[lv.unitIndex * LEVELS_PER_BELT + lv.index - 1];
+    return levelBest(previous.key) >= 2;
+  }
+
+  function defaultLevelForUnit(u) {
+    const list = unitLevels(u);
+    for (let i = 0; i < list.length; i++) {
+      if (isLevelUnlocked(list[i]) && levelBest(list[i].key) < 2) return list[i].key;
+    }
+    return list[0].key;
+  }
+
+  // Jump to the level a learner should do next (first unmastered one in the active belt).
+  function ensureSelection() {
+    viewUnit = activeUnitIndex();
+    selectedLevelKey = defaultLevelForUnit(viewUnit);
+  }
+
+  function activeLevel() {
+    if (selectedLevelKey) {
+      const found = LEVELS.find((lv) => lv.key === selectedLevelKey);
+      if (found) return found;
+    }
+    return LEVELS.find((lv) => lv.key === defaultLevelForUnit(viewUnit)) || LEVELS[0];
+  }
+
+  function starRow(count, extraClass) {
+    const cls = extraClass ? ` ${extraClass}` : "";
+    let html = "";
+    for (let i = 1; i <= 3; i++) html += `<span class="${i <= count ? "is-lit" : ""}">★</span>`;
+    return `<span class="stars${cls}" role="img" aria-label="${count} of 3 stars">${html}</span>`;
+  }
+
+  function updateMiniBelt() {
+    const band = $("#miniBeltBand");
+    const text = $("#miniBeltText");
+    if (!band || !text) return;
+    const earned = beltsEarned();
+    const belt = earned > 0 ? BELTS[earned - 1] : BELTS[0];
+    band.style.background = belt.colour;
+    band.style.borderColor = beltInk(belt.colour) === "#2d1d28" ? "rgba(70,37,63,.28)" : "transparent";
+    text.textContent = earned > 0 ? `${belt.name} belt` : `Next: ${belt.name}`;
+    const holder = $("#miniBelt");
+    if (holder) {
+      const label = earned > 0 ? `Your belt: ${belt.name}. ${BELTS.length - earned} still to collect.` : `Next belt: ${belt.name}.`;
+      holder.title = label;
+      holder.setAttribute("aria-label", label);
+    }
+  }
+
+  function renderBeltPath() {
+    const track = $("#beltTrack");
+    const next = $("#beltNext");
+    if (!track || !next) return;
+
+    const earned = beltsEarned();
+    const active = activeUnitIndex();
+    const done = earned >= BELTS.length;
+    const masteredHere = done ? LEVELS_PER_BELT : masteredCount() - earned * LEVELS_PER_BELT;
+    const target = BELTS[active];
+    const owned = earned > 0 ? BELTS[earned - 1] : null;
+    const hero = owned || target;
+
+    next.innerHTML = `
+      <div class="belt-next-main">
+        <span class="belt-swatch belt-swatch-lg" style="--belt:${hero.colour};--belt-ink:${beltInk(hero.colour)}" aria-hidden="true"><span class="belt-knot"></span></span>
+        <div class="belt-next-copy">
+          <p class="belt-next-kicker">${done ? "Every belt earned" : owned ? "Your belt collection" : "Your first belt"}</p>
+          <p class="belt-next-title">${done ? "Twenty belts. One very good ukulele player." : owned ? `${owned.name} belt earned` : `${target.name} belt is waiting`}</p>
+          <p class="belt-next-sub">${done ? "Nothing left to prove. Keep playing for the joy of it." : `${masteredHere} of ${LEVELS_PER_BELT} levels towards ${target.name} belt`}</p>
+        </div>
+      </div>
+      <div class="belt-next-bar">
+        <div class="track"><div class="fill" style="width:${done ? 100 : Math.round((masteredHere / LEVELS_PER_BELT) * 100)}%"></div></div>
+        <span class="belt-next-count">${done ? `${BELTS.length} / ${BELTS.length}` : `${masteredHere} / ${LEVELS_PER_BELT}`}</span>
+      </div>`;
+
+    track.innerHTML = BELTS.map((b, i) => {
+      const has = i < earned;
+      const current = i === active && !done;
+      const locked = !has && !current;
+      const selected = i === viewUnit;
+      const state = has ? "Earned" : current ? "In progress" : i > active ? "Locked" : "Open";
+      return `
+        <li class="belt-item">
+          <button type="button" class="belt-btn${has ? " is-earned" : ""}${current ? " is-current" : ""}${locked ? " is-locked" : ""}${selected ? " is-selected" : ""}" data-belt="${i}" style="--belt:${b.colour};--belt-ink:${beltInk(b.colour)}" aria-label="${b.name} belt, unit ${i + 1}: ${escapeHtml(b.title)}. ${state}." aria-pressed="${selected}" title="${b.name} belt: ${escapeHtml(b.title)}">
+            <span class="belt-band" aria-hidden="true"><span class="belt-knot"></span>${has ? `<span class="belt-tick">✓</span>` : ""}</span>
+            <span class="belt-name">${b.name}</span>
+          </button>
+        </li>`;
+    }).join("");
+  }
+
+  function renderBeltPanel() {
+    const panel = $("#beltPanel");
+    if (!panel) return;
+
+    const u = viewUnit;
+    const belt = BELTS[u];
+    const list = unitLevels(u);
+    const mastered = unitMastered(u);
+    const stars = list.reduce((n, lv) => n + levelBest(lv.key), 0);
+    const earned = beltsEarned();
+    const active = activeUnitIndex();
+    const done = earned >= BELTS.length;
+    const hasBelt = u < earned || done;
+    const isActiveUnit = u === active && !done;
+    const unitLocked = !hasBelt && !isActiveUnit && u > active;
+
+    const selectedKey = activeLevel().key;
+
+    const rows = list.map((lv) => {
+      const best = levelBest(lv.key);
+      const unlocked = isLevelUnlocked(lv);
+      const selected = lv.key === selectedKey;
+      const stateClassRow = !unlocked ? " is-locked" : best >= 2 ? " is-done" : " is-open";
+      const title = lv.isTest ? "Belt test" : lv.chords.join(" · ");
+      const meta = `${lv.bpm} BPM · ${lv.bars} bar${lv.bars === 1 ? "" : "s"} each · ${plural(lv.rounds, "round")} · about ${formatSeconds(lv.seconds)}`;
+      const end = best > 0
+        ? starRow(best, "stars-sm")
+        : unlocked
+          ? `<span class="level-go">${selected ? "Ready" : "Play"}</span>`
+          : `<span class="level-lock" aria-hidden="true"><svg viewBox="0 0 20 20"><rect x="4.5" y="9" width="11" height="8" rx="2.2" fill="currentColor"/><path d="M7 9V6.8a3 3 0 0 1 6 0V9" fill="none" stroke="currentColor" stroke-width="1.8"/></svg></span>`;
+      const testTag = lv.isTest ? ` <em>${lv.chords.length} chords</em>` : "";
+      return `
+        <li>
+          <button type="button" class="level-row${stateClassRow}${lv.isTest ? " is-test" : ""}${selected ? " is-selected" : ""}" data-level="${lv.key}" aria-pressed="${selected}" ${unlocked ? "" : "disabled"} title="${unlocked ? `Level ${lv.index + 1}: ${escapeHtml(title)}` : "Finish the level before this one first"}">
+            <span class="level-num">${lv.isTest ? "★" : lv.index + 1}</span>
+            <span class="level-main">
+              <span class="level-title">${escapeHtml(title)}${testTag}</span>
+              <span class="level-meta">${meta}</span>
+            </span>
+            <span class="level-end">${end}</span>
+          </button>
+        </li>`;
+    }).join("");
+
+    panel.innerHTML = `
+      <div class="unit-head">
+        <div class="unit-head-row">
+          <span class="belt-swatch belt-swatch-xl" style="--belt:${belt.colour};--belt-ink:${beltInk(belt.colour)}" aria-hidden="true"><span class="belt-knot"></span></span>
+          <div class="unit-head-copy">
+            <p class="unit-kicker">Unit ${u + 1} of ${BELTS.length} <span class="unit-dot">·</span> ${belt.name} belt</p>
+            <h2 class="unit-title">${escapeHtml(belt.title)}</h2>
+          </div>
+        </div>
+        <p class="unit-focus">${escapeHtml(belt.focus)}</p>
+        <div class="unit-progress">
+          <div class="unit-progress-top">
+            <span><strong>${mastered}</strong> of ${LEVELS_PER_BELT} levels mastered</span>
+            <span class="unit-stars"><b>${stars}</b> of ${LEVELS_PER_BELT * 3} ★ collected</span>
+          </div>
+          <div class="track"><div class="fill" style="width:${Math.round((mastered / LEVELS_PER_BELT) * 100)}%"></div></div>
+        </div>
+      </div>
+      <ol class="level-list" aria-label="Levels in unit ${u + 1}, ${escapeHtml(belt.title)}">${rows}</ol>
+      <p class="unit-foot">${unitLocked ? `Locked for now. Earn the ${BELTS[active].name} belt to open this unit.` : done ? "All belts earned. Replay any level to polish your stars." : hasBelt ? "Belt earned. Replay any level to polish your stars, or pick the next belt above." : "In progress. Finish a level to unlock the next; two stars or more counts towards this belt."}</p>`;
+  }
+
+  /* ---- free strum controls ---- */
+
+  function activeProg() {
+    if (store.progression === "custom") {
+      return { id: "custom", name: "Your own loop", chords: store.custom.slice(), bpm: store.bpm, desc: "Hand-picked by you" };
+    }
+    const p = PROGRESSIONS.find((x) => x.id === store.progression) || PROGRESSIONS[0];
+    return { ...p, bpm: store.bpm };
+  }
+
+  function renderProgList() {
+    const list = $("#progList");
+    if (!list) return;
+    const html = PROGRESSIONS.map((p) => {
+      const active = store.progression === p.id;
+      return `
+        <button class="prog-option${active ? " is-active" : ""}" type="button" role="radio" aria-checked="${active}" aria-label="${p.name}: ${p.chords.join(", ")}. ${p.desc}" title="${p.desc}" data-prog="${p.id}">
+          <span class="prog-option-name">${p.name}</span>
+          <span class="prog-option-chords" aria-hidden="true">${p.chords.map((c) => `<i>${c}</i>`).join("")}</span>
+        </button>`;
+    }).join("");
+
+    const customActive = store.progression === "custom";
+    const customChips = store.custom.length ? store.custom.map((c) => `<i>${c}</i>`).join("") : `<i>?</i>`;
+    const customHtml = `
+      <button class="prog-option prog-add${customActive ? " is-active" : ""}" type="button" role="radio" aria-checked="${customActive}" aria-label="Make your own loop. Tap chords in the builder to pick them." title="Tap chords in the builder to build your own loop" data-prog="custom">
+        <span class="prog-option-name">Your own mix</span>
+        <span class="prog-option-chords" aria-hidden="true">${customActive ? customChips : `<i>+</i><i>+</i><i>+</i>`}</span>
+      </button>`;
+
+    let builder = "";
+    if (customActive) {
+      const chips = CHORDS.map((c) => {
+        const at = store.custom.indexOf(c.id);
+        const on = at !== -1;
+        return `<button class="custom-chip${on ? " is-in" : ""}" type="button" data-custom-chord="${c.id}" aria-pressed="${on}" title="${on ? `Remove ${c.id} from your loop` : `Add ${c.id} to your loop`}">${c.id}${on ? `<b>${at + 1}</b>` : ""}</button>`;
+      }).join("");
+      builder = `
+        <div class="custom-builder">
+          <div class="custom-builder-head">
+            <span>Your loop, in order. Tap to add or remove.</span>
+            <button type="button" class="link-btn" data-custom-clear>Clear</button>
+          </div>
+          <div class="custom-chips">${chips}</div>
+        </div>`;
+    }
+
+    list.innerHTML = html + customHtml + builder;
+  }
+
+  /* ---- stage ---- */
+
+  function dialMarkup(chord) {
+    if (!chord) return "";
+    return chordSVG(chord, { labels: true });
+  }
+
+  function updateDial(chord, hideDiagram) {
+    const dialChord = $("#dialChord");
+    if (!chord) {
+      dialChord.textContent = "–";
+      $("#dialDiagram").innerHTML = "";
+      $("#dialSub").textContent = "Pick a couple of chords in the list";
+      return;
+    }
+    dialChord.textContent = chord.id;
+    if (hideDiagram) {
+      $("#dialDiagram").innerHTML = `<div class="dial-memory" aria-hidden="true"><span class="dial-memory-mark">?</span><span class="dial-memory-text">from memory</span></div>`;
+      $("#dialSub").textContent = "Trust your fingers";
+      return;
+    }
+    $("#dialDiagram").innerHTML = dialMarkup(chord);
+    const fingers = chord.fingers.filter((f) => f > 0).length;
+    const openCount = chord.frets.filter((f) => f === 0).length;
+    $("#dialSub").textContent = `${plural(fingers, "finger")} down · ${plural(openCount, "string")} open`;
+  }
+
+  function updateNextPreview(chord, show) {
+    const nextUp = $("#nextUp");
+    nextUp.classList.toggle("is-hidden", !show);
+    nextUp.setAttribute("aria-hidden", String(!show));
+    if (!chord) return;
+    $("#nextName").textContent = chord.id;
+    $("#nextDiagram").innerHTML = chordSVG(chord, { labels: false });
+  }
+
+  function setDots(activeBeat) {
+    $$("#beatDots span").forEach((dot, i) => {
+      dot.classList.toggle("is-on", i === activeBeat);
+      dot.classList.toggle("is-first", i === 0);
+    });
+  }
+
+  function updateLevelProgress(pct) {
+    const fill = $("#levelProgressFill");
+    if (!fill) return;
+    const clamped = Math.max(0, Math.min(1, pct));
+    fill.style.width = `${Math.round(clamped * 1000) / 10}%`;
+  }
+
+  function updateStageChrome() {
+    const bpm = store.bpm;
+    $("#bpmOut").innerHTML = `${bpm} <span>BPM</span>`;
+    $("#bpm").value = bpm;
+    $$("#barsSeg button").forEach((b) => b.classList.toggle("is-active", Number(b.dataset.bars) === store.bars));
+    $("#mingle").checked = store.mingle;
+    $("#showNext").checked = store.showNext;
+    $("#memoryMode").checked = memoryMode;
+
+    if (practice.running) {
+      const hideNext = !store.showNext || (practice.mode === "level" && practice.memory);
+      $("#nextUp").classList.toggle("is-hidden", hideNext);
+      return;
+    }
+
+    if (store.practiceTab === "free") {
+      const prog = activeProg();
+      const chords = prog.chords;
+      $("#stageBpm").textContent = `${bpm} BPM`;
+      $("#stageLabel").textContent = "Free strum";
+      $("#levelProgress").hidden = true;
+      updateDial(chords.length ? byId[chords[0]] : null, false);
+      updateNextPreview(chords.length > 1 ? byId[chords[1 % chords.length]] : null, store.showNext);
+      $("#sessionNote").textContent = "Space bar starts and stops too. Free strum never changes your belts.";
+    } else {
+      const lv = activeLevel();
+      const belt = BELTS[lv.unitIndex];
+      const unlocked = isLevelUnlocked(lv);
+      $("#stageBpm").textContent = `${lv.bpm} BPM`;
+      $("#stageLabel").textContent = `Level ${lv.index + 1} of ${LEVELS_PER_BELT} · ${belt.name} belt`;
+      $("#levelProgress").hidden = false;
+      updateLevelProgress(0);
+      updateDial(byId[lv.chords[0]], memoryMode);
+      updateNextPreview(byId[lv.chords[1 % lv.chords.length]], store.showNext && !memoryMode);
+      $("#sessionNote").textContent = unlocked
+        ? `About ${formatSeconds(lv.seconds)} · ${memoryMode ? "from memory: finish it for 3 stars" : "finish it for 2 stars, or try from memory for 3"}`
+        : "Locked for now. Earn the belt before it to open this level.";
+    }
+    syncTransportUi();
+  }
+
+  function refreshPracticeUI() {
+    renderProgList();
+    renderBeltPath();
+    renderBeltPanel();
+    updateStageChrome();
+  }
+
+  function applyPracticeTab() {
+    const free = store.practiceTab === "free";
+    $$(".practice-switch [data-ptab]").forEach((btn) => {
+      const on = (btn.dataset.ptab === "free") === free;
+      btn.classList.toggle("is-active", on);
+      btn.setAttribute("aria-selected", String(on));
+    });
+    $("#freePanel").hidden = !free;
+    $("#beltPanel").hidden = free;
+    $("#beltPath").hidden = free;
+    $("#memoryWrap").hidden = free;
+    refreshPracticeUI();
+  }
+
+  function setPracticeTab(tab) {
+    if (tab !== "belts" && tab !== "free") return;
+    if (practice.running) stopPractice(true);
+    store.practiceTab = tab;
+    saveStore();
+    applyPracticeTab();
+  }
+
+  function syncTransportUi() {
+    const stage = $("#stage");
+    const btn = $("#startBtn");
+    if (practice.running) {
+      stage.classList.add("is-playing");
+      btn.disabled = false;
+      btn.title = "";
+      btn.innerHTML = `<svg class="play-icon" viewBox="0 0 20 20" aria-hidden="true"><rect x="5.2" y="5" width="3.6" height="10" rx="1.1" fill="currentColor"/><rect x="11.2" y="5" width="3.6" height="10" rx="1.1" fill="currentColor"/></svg><span>Stop ${practice.mode === "level" ? "the level" : "the metronome"}</span>`;
+    } else {
+      stage.classList.remove("is-playing", "beat-pulse");
+      const locked = store.practiceTab !== "free" && !isLevelUnlocked(activeLevel());
+      btn.disabled = locked;
+      btn.title = locked ? "Finish the earlier levels to open this one" : "";
+      btn.innerHTML = `<svg class="play-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M6.5 4.2 15 10l-8.5 5.8z" fill="currentColor"/></svg><span>${store.practiceTab === "free" ? "Start the metronome" : "Start the level"}</span>`;
+    }
+  }
+
+  /* ---- transport ---- */
+
+  function scheduleAhead() {
+    if (!practice.running) return;
+    const horizon = clock() + 0.14;
+    const beatsPerChord = BEATS_PER_BAR * practice.bars;
+    const loopBeats = beatsPerChord * practice.chords.length;
+    const limit = practice.mode === "level" ? practice.totalBeats : Infinity;
+
+    while (practice.beatCounter < limit && practice.nextTime < horizon) {
+      const pos = practice.beatCounter % loopBeats;
+      const chordIdx = Math.floor(pos / beatsPerChord);
+      const beatInChord = pos % beatsPerChord;
+      const beatInBar = practice.beatCounter % BEATS_PER_BAR;
+      const isChordStart = beatInChord === 0;
+
+      if (store.mingle) audio.tick(practice.nextTime, beatInBar === 0);
+      if (isChordStart) {
+        const chord = byId[practice.chords[chordIdx]];
+        if (chord) audio.strum(chord, practice.nextTime + 0.012);
+      }
+      practice.events.push({ time: practice.nextTime, chordIdx, beatInBar, isChordStart });
+      practice.nextTime += 60 / practice.bpm;
+      practice.beatCounter += 1;
+    }
+  }
+
+  function frame() {
+    if (!practice.running) return;
+    const now = clock();
+    while (practice.events.length && practice.events[0].time <= now) {
+      const ev = practice.events.shift();
+      practice.lastEvent = ev;
+      practice.lastNoteTime = ev.time;
+
+      if (ev.isChordStart) {
+        const chord = byId[practice.chords[ev.chordIdx]];
+        const hide = practice.mode === "level" && practice.memory;
+        updateDial(chord, hide);
+        const nextChord = byId[practice.chords[(ev.chordIdx + 1) % practice.chords.length]];
+        updateNextPreview(nextChord, store.showNext && !hide);
+        const stage = $("#stage");
+        stage.classList.remove("beat-pulse");
+        void stage.offsetWidth;
+        stage.classList.add("beat-pulse");
+      }
+      setDots(ev.beatInBar);
+    }
+
+    // smooth progress around the dial for the current beat
+    const beatSec = 60 / practice.bpm;
+    const pct = Math.max(0, Math.min(1, (now - practice.lastNoteTime) / beatSec));
+    $("#dial").style.setProperty("--progress", `${Math.round(pct * 360)}deg`);
+
+    if (practice.mode === "level") {
+      const span = Math.max(0.001, practice.endTime - practice.startTime);
+      updateLevelProgress((now - practice.startTime) / span);
+      if (now >= practice.endTime) {
+        finishLevel();
+        return;
+      }
+    }
+
+    const wall = (performance.now() - practice.startedAt) / 1000;
+    if (performance.now() - practice.labelTick > 240) {
+      practice.labelTick = performance.now();
+      if (practice.mode === "level" && practice.level) {
+        const loopBeats = BEATS_PER_BAR * practice.bars * practice.chords.length;
+        const elapsedBeats = Math.max(0, Math.min(practice.totalBeats, Math.floor((now - practice.startTime) / beatSec)));
+        const round = Math.min(practice.level.rounds, Math.floor(elapsedBeats / loopBeats) + 1);
+        $("#sessionNote").textContent = `Round ${round} of ${practice.level.rounds} · ${formatClock(wall)} elapsed`;
+      } else {
+        $("#sessionNote").textContent = `Session time ${formatClock(wall)} · it saves when you stop`;
+      }
+    }
+    practice.rafId = requestAnimationFrame(frame);
+  }
+
+  function beginTransport(chords, bpm, bars, mode, level, memory, totalBeats) {
+    audio.unlock();
+    practice.running = true;
+    practice.mode = mode;
+    practice.level = level || null;
+    practice.memory = !!memory;
+    practice.chords = chords.slice();
+    practice.bpm = bpm;
+    practice.bars = bars;
+    practice.beatCounter = 0;
+    practice.totalBeats = totalBeats || 0;
+    practice.events = [];
+    practice.lastEvent = null;
+    practice.lastNoteTime = clock();
+    practice.startedAt = performance.now();
+    practice.labelTick = 0;
+    practice.nextTime = clock() + 0.16;
+    practice.startTime = practice.nextTime;
+    practice.endTime = totalBeats ? practice.startTime + totalBeats * (60 / bpm) : Infinity;
+  }
+
+  function startPractice() {
+    if (practice.running) return;
+    if (store.practiceTab === "free") startFreePractice();
+    else startLevelPractice();
+  }
+
+  function startFreePractice() {
+    const prog = activeProg();
+    if (prog.chords.length < 2) {
+      toast("Add at least two chords to your loop first");
+      return;
+    }
+    closeResult();
+    beginTransport(prog.chords, store.bpm, store.bars, "free", null, false, 0);
+
+    $("#stageLabel").textContent = `Playing · ${prog.name}`;
+    $("#levelProgress").hidden = true;
+    setDots(-1);
+    updateDial(byId[practice.chords[0]], false);
+    updateNextPreview(byId[practice.chords[1 % practice.chords.length]], store.showNext);
+    syncTransportUi();
+
+    scheduleAhead();
+    practice.timerId = setInterval(scheduleAhead, 25);
+    practice.rafId = requestAnimationFrame(frame);
+  }
+
+  function startLevelPractice() {
+    closeResult();
+    const lv = activeLevel();
+    if (!lv) return;
+    if (!isLevelUnlocked(lv)) {
+      toast("Finish the earlier levels to open this one");
+      return;
+    }
+    beginTransport(lv.chords, lv.bpm, lv.bars, "level", lv, memoryMode, lv.beats);
+
+    $("#stageLabel").textContent = `Playing · Level ${lv.index + 1} · ${BELTS[lv.unitIndex].name} belt`;
+    $("#memoryMode").disabled = true;
+    $("#levelProgress").hidden = false;
+    updateLevelProgress(0);
+    setDots(-1);
+    updateDial(byId[practice.chords[0]], practice.memory);
+    updateNextPreview(byId[practice.chords[1 % practice.chords.length]], store.showNext && !practice.memory);
+    syncTransportUi();
+
+    scheduleAhead();
+    practice.timerId = setInterval(scheduleAhead, 25);
+    practice.rafId = requestAnimationFrame(frame);
+  }
+
+  // opts.completed is set by finishLevel when the routine reached its natural end.
+  function stopPractice(save, opts) {
+    if (!practice.running) return;
+    const options = opts || {};
+    const wasMode = practice.mode;
+    const lv = practice.level;
+    const wallSeconds = (performance.now() - practice.startedAt) / 1000;
+
+    practice.running = false;
+    clearInterval(practice.timerId);
+    cancelAnimationFrame(practice.rafId);
+    practice.timerId = null;
+    practice.rafId = null;
+
+    if (wasMode === "level" && lv) {
+      if (wallSeconds >= 4) recordPractice(wallSeconds);
+      if (!options.completed) {
+        // Stopping early: half a level or more earns one consolation star.
+        const span = Math.max(0.001, practice.endTime - practice.startTime);
+        const done = Math.min(1, Math.max(0, (clock() - practice.startTime) / span));
+        if (done >= 0.5) {
+          if (levelBest(lv.key) < 1) store.stars[lv.key] = 1;
+          saveStore();
+          updateStats();
+          toast("Halfway there: 1 star for effort. Finish the whole level for 2.");
+        } else if (save) {
+          toast("Stopped early. Give it a full run to earn stars.");
+        }
+      }
+    } else if (save && wallSeconds >= 4) {
+      recordPractice(wallSeconds);
+      toast(`Lovely session: ${formatClock(wallSeconds)} of practice saved`);
+    }
+
+    practice.events = [];
+    practice.mode = "free";
+    practice.level = null;
+    practice.memory = false;
+    $("#memoryMode").disabled = false;
+    $("#dial").style.setProperty("--progress", "0deg");
+    setDots(-1);
+    renderBeltPath();
+    renderBeltPanel();
+    updateStageChrome();
+  }
+
+  function finishLevel() {
+    if (!practice.running || practice.mode !== "level" || !practice.level) return;
+    const lv = practice.level;
+    const stars = practice.memory ? 3 : 2;
+    const prev = levelBest(lv.key);
+    const earnedBefore = beltsEarned();
+
+    if (stars > prev) store.stars[lv.key] = stars;
+    stopPractice(true, { completed: true });
+    saveStore();
+    updateStats();
+
+    const earnedAfter = beltsEarned();
+    ensureSelection();
+    renderBeltPath();
+    renderBeltPanel();
+    updateStageChrome();
+    showResult(lv, stars, prev, earnedBefore, earnedAfter);
+  }
+
+  function closeResult() {
+    const overlay = $("#levelResult");
+    if (overlay && !overlay.hidden) {
+      overlay.hidden = true;
+      overlay.innerHTML = "";
+    }
+  }
+
+  function showResult(lv, stars, prev, earnedBefore, earnedAfter) {
+    const overlay = $("#levelResult");
+    if (!overlay) return;
+    const belt = BELTS[lv.unitIndex];
+    const earnedBelt = earnedAfter > earnedBefore ? BELTS[earnedAfter - 1] : null;
+    const doneAll = earnedAfter >= BELTS.length;
+    const heading = stars === 3 ? "Three stars. Played from memory!" : "Two stars. Level mastered!";
+    const note = prev > stars ? ` · your best of ${prev} still counts` : "";
+    const nextBelt = doneAll ? null : BELTS[Math.min(earnedAfter, BELTS.length - 1)];
+    const masteredInUnit = doneAll ? LEVELS_PER_BELT : masteredCount() - earnedAfter * LEVELS_PER_BELT;
+
+    overlay.innerHTML = `
+      <div class="result-card" role="dialog" aria-modal="true" aria-labelledby="resultTitle">
+        <button class="result-close" type="button" data-result-close aria-label="Close result">×</button>
+        <p class="result-kicker">Unit ${lv.unitIndex + 1} · Level ${lv.index + 1} complete</p>
+        ${starRow(stars, "stars-lg")}
+        <h2 class="result-title" id="resultTitle">${heading}</h2>
+        <p class="result-sub">${escapeHtml(lv.isTest ? `${belt.name} belt test` : lv.chords.join(" · "))} at ${lv.bpm} BPM${note}</p>
+        ${earnedBelt ? `
+          <div class="result-belt" style="--belt:${earnedBelt.colour};--belt-ink:${beltInk(earnedBelt.colour)}">
+            <span class="result-belt-band" aria-hidden="true"><span class="belt-knot"></span></span>
+            <div class="result-belt-copy">
+              <p class="result-belt-kicker">New belt unlocked</p>
+              <p class="result-belt-name">${earnedBelt.name} belt</p>
+              <p class="result-belt-sub">Unit ${earnedAfter} complete: ${escapeHtml(earnedBelt.title)}</p>
+            </div>
+          </div>` : ""}
+        ${doneAll ? `<p class="result-note">All twenty belts are yours, from White all the way to Black. Extraordinary.</p>` : `
+          <div class="result-progress">
+            <div class="result-progress-top"><span>${earnedBelt ? "Next belt" : "Towards your next belt"}: ${nextBelt.name}</span><span>${masteredInUnit} / ${LEVELS_PER_BELT}</span></div>
+            <div class="track"><div class="fill" style="width:${Math.round((masteredInUnit / LEVELS_PER_BELT) * 100)}%"></div></div>
+          </div>`}
+        <div class="result-actions">
+          ${doneAll ? "" : `<button class="btn btn-primary" type="button" data-result-next>Next level
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h11m0 0-4.3-4.3M15 10l-4.3 4.3" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`}
+          <button class="btn btn-ghost" type="button" data-result-replay="${lv.key}">Play this level again</button>
+        </div>
+      </div>`;
+    overlay.hidden = false;
+    const primary = $("[data-result-next]", overlay) || $("[data-result-replay]", overlay);
+    if (primary) primary.focus();
+  }
+
+  function recordPractice(seconds) {
+    const whole = Math.round(seconds);
+    if (whole < 4) return;
+    store.seconds = (store.seconds || 0) + whole;
+    store.sessions = (store.sessions || 0) + 1;
+
+    const today = localDay(new Date());
+    const yesterday = localDay(new Date(Date.now() - 86400000));
+    if (store.lastDay === today) {
+      // already counted today
+    } else if (store.lastDay === yesterday) {
+      store.streak = (store.streak || 0) + 1;
+      store.lastDay = today;
+    } else {
+      store.streak = 1;
+      store.lastDay = today;
+    }
+    saveStore();
+    updateStats();
+  }
+
+  function chooseProgression(id) {
+    if (id !== "custom" && !PROGRESSIONS.some((p) => p.id === id)) return;
+    if (practice.running) stopPractice(true);
+    store.progression = id;
+    if (id !== "custom") {
+      const p = PROGRESSIONS.find((x) => x.id === id);
+      store.bpm = p.bpm;
+    }
+    saveStore();
+    refreshPracticeUI();
+  }
+
+  /* ------------------------------------------------------------------ SONGS view */
+
+  function songChords(song) {
+    const found = [];
+    song.lines.forEach((line) => {
+      const re = /\[([^\]]+)\]/g;
+      let m;
+      while ((m = re.exec(line))) {
+        if (byId[m[1]] && !found.includes(m[1])) found.push(m[1]);
+      }
+    });
+    return found;
+  }
+
+  function renderSongs() {
+    const grid = $("#songGrid");
+    grid.innerHTML = SONGS.map((song, i) => {
+      const chords = songChords(song);
+      return `
+        <button class="song-card" type="button" data-song="${song.id}" style="animation-delay:${Math.min(i * 45, 360)}ms">
+          <span class="song-card-top">
+            <span class="song-diff${song.difficulty === "Medium" ? " medium" : ""}">${song.difficulty}</span>
+            <span class="song-origin">${escapeHtml(song.origin)}</span>
+          </span>
+          <span class="song-title">${escapeHtml(song.title)}</span>
+          <span class="song-chords">${chords.map((c) => `<i>${c}</i>`).join("")}</span>
+          <span class="song-open">Open the song sheet
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h11m0 0-4.3-4.3M15 10l-4.3 4.3" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </span>
+        </button>`;
+    }).join("");
+  }
+
+  function renderSongLine(line) {
+    if (!line.trim()) return `<p class="sheet-line is-break" aria-hidden="true">&nbsp;</p>`;
+    const parts = line.split(/\[([^\]]+)\]/);
+    let html = "";
+    let pendingChord = "";
+    for (let i = 0; i < parts.length; i++) {
+      if (i % 2 === 0) {
+        const text = parts[i].trim();
+        if (!text) continue;
+        text.split(/\s+/).forEach((word, wi) => {
+          const chord = wi === 0 ? pendingChord : "";
+          html += `<span class="chunk"><span class="chord">${escapeHtml(chord)}</span><span class="word">${escapeHtml(word)}</span></span>`;
+        });
+        pendingChord = "";
+      } else {
+        pendingChord = parts[i];
+      }
+    }
+    return `<p class="sheet-line">${html}</p>`;
+  }
+
+  function openSong(id) {
+    const song = SONGS.find((s) => s.id === id);
+    if (!song) return;
+    const chords = songChords(song);
+    const sheet = $("#songSheet");
+    sheet.innerHTML = `
+      <div class="sheet-bar">
+        <button class="back-btn" type="button" data-close-song>
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M16 10H5m0 0 4.3-4.3M5 10l4.3 4.3" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          All songs
+        </button>
+        <button class="btn btn-primary sheet-practice" type="button" data-practice-song="${song.id}">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6.5 4.2 15 10l-8.5 5.8z" fill="currentColor"/></svg>
+          Practise these chords
+        </button>
+      </div>
+      <article class="card sheet-card">
+        <header class="sheet-head">
+          <div>
+            <h2 class="sheet-title">${escapeHtml(song.title)}</h2>
+            <p class="sheet-meta">${escapeHtml(song.origin)} · ${song.difficulty} · ${chords.length} chord${chords.length === 1 ? "" : "s"}</p>
+          </div>
+          <div class="sheet-chips" aria-label="Chords used in this song">
+            ${chords.map((c) => `<button class="sheet-chip" type="button" data-hear-chord="${c}" title="Hear ${c}"><span aria-hidden="true">${chordSVG(byId[c], { labels: false })}</span>${c}</button>`).join("")}
+            <span class="sheet-chip-hint">Tap a chord to hear it</span>
+          </div>
+        </header>
+        <div class="sheet-body">
+          ${song.lines.map(renderSongLine).join("")}
+        </div>
+      </article>`;
+
+    $("#songGrid").hidden = true;
+    sheet.hidden = false;
+  }
+
+  function closeSong() {
+    const sheet = $("#songSheet");
+    if (!sheet || sheet.hidden) return;
+    sheet.hidden = true;
+    sheet.innerHTML = "";
+    const grid = $("#songGrid");
+    if (grid) grid.hidden = false;
+  }
+
+  /* ------------------------------------------------------------------ TUNE view */
+
+  let tuneTimers = [];
+
+  function renderTuner() {
+    const grid = $("#tunerGrid");
+    grid.innerHTML = TUNING.map((s) => `
+      <div class="tuner-card" data-tune="${s.name}">
+        <div class="tuner-string"><span class="tuner-letter">${s.name}</span></div>
+        <div class="tuner-note">${s.note} · ${Math.round(s.freq)} Hz</div>
+        <button class="btn btn-ghost tuner-play" type="button" data-play-tune="${s.name}">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 8h2.6L10 5.2v9.6L6.6 12H4z" fill="currentColor"/><path d="M12.6 7.6a3.4 3.4 0 0 1 0 4.8M14.6 5.6a6.2 6.2 0 0 1 0 8.8" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg>
+          Hear ${s.name}
+        </button>
+      </div>`).join("");
+
+    if (!$("#tuneAllWrap")) {
+      const wrap = document.createElement("div");
+      wrap.id = "tuneAllWrap";
+      wrap.className = "tune-all";
+      wrap.innerHTML = `<button class="btn btn-ghost" type="button" id="tuneAll">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5.5c2.6 2.4 11.4 2.4 14 0M3 10c2.6 2.4 11.4 2.4 14 0M3 14.5c2.6 2.4 11.4 2.4 14 0" stroke="currentColor" stroke-width="1.7" fill="none" stroke-linecap="round"/></svg>
+        Strum all four open strings
+      </button>
+      <p>That open strum is also the happiest sound a ukulele makes. Save it for the end of a song.</p>`;
+      grid.insertAdjacentElement("afterend", wrap);
+    }
+  }
+
+  function ringTune(name) {
+    const string = TUNING.find((s) => s.name === name);
+    if (!string) return;
+    audio.unlock();
+    audio.pluckOpen(string.freq);
+    tuneTimers.forEach(clearTimeout);
+    tuneTimers = [];
+    $$(".tuner-card").forEach((card) => card.classList.remove("is-ringing"));
+    const card = $(`.tuner-card[data-tune="${name}"]`);
+    if (card) {
+      card.classList.add("is-ringing");
+      tuneTimers.push(setTimeout(() => card.classList.remove("is-ringing"), 1700));
+    }
+  }
+
+  /* ------------------------------------------------------------------ events */
+
+  function bindEvents() {
+    // nav / go buttons
+    document.addEventListener("click", (event) => {
+      const goEl = event.target.closest("[data-go]");
+      if (goEl) {
+        event.preventDefault();
+        go(goEl.dataset.go);
+      }
+    });
+
+    // sound toggle
+    $("#soundToggle").addEventListener("click", () => {
+      store.muted = !store.muted;
+      saveStore();
+      updateSoundButton();
+      toast(store.muted ? "Muted. The strings will wait." : "Sound on. Turn it up a little.");
+    });
+
+    // filter
+    $$(".filter").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        activeFilter = btn.dataset.filter;
+        $$(".filter").forEach((b) => b.classList.toggle("is-active", b === btn));
+        renderGrid();
+      });
+    });
+
+    // chord grid
+    $("#chordGrid").addEventListener("click", (event) => {
+      const card = event.target.closest(".chord-card");
+      if (!card) return;
+      selectChord(card.dataset.chord, { play: true, reveal: window.matchMedia("(max-width: 1060px)").matches });
+    });
+
+    // spotlight actions
+    $("#spotlight").addEventListener("click", (event) => {
+      const btn = event.target.closest("[data-action]");
+      if (!btn) return;
+      if (btn.dataset.action === "hear") {
+        audio.unlock();
+        audio.strum(byId[selectedChord]);
+        const diagram = $(".spot-diagram", $("#spotlight"));
+        if (diagram) {
+          diagram.classList.remove("pulse");
+          void diagram.offsetWidth;
+          diagram.classList.add("pulse");
+        }
+      } else if (btn.dataset.action === "know") {
+        toggleKnown(selectedChord);
+      }
+    });
+
+    // surprise
+    $("#surpriseChord").addEventListener("click", () => {
+      const others = CHORDS.filter((c) => c.id !== selectedChord);
+      const pick = others[Math.floor(Math.random() * others.length)];
+      selectChord(pick.id, { play: true, reveal: true });
+      toast(`A random chord appears: ${pick.id}`);
+    });
+
+    // practice: belt path tab switcher
+    $$(".practice-switch [data-ptab]").forEach((btn) => {
+      btn.addEventListener("click", () => setPracticeTab(btn.dataset.ptab));
+    });
+
+    // practice: pick a belt to inspect its unit
+    $("#beltTrack").addEventListener("click", (event) => {
+      const btn = event.target.closest("[data-belt]");
+      if (!btn) return;
+      if (practice.running) stopPractice(true);
+      viewUnit = Number(btn.dataset.belt);
+      selectedLevelKey = defaultLevelForUnit(viewUnit);
+      memoryMode = false;
+      renderBeltPath();
+      renderBeltPanel();
+      updateStageChrome();
+    });
+
+    // practice: pick a level from the unit list
+    $("#beltPanel").addEventListener("click", (event) => {
+      const row = event.target.closest("[data-level]");
+      if (!row || row.disabled) return;
+      if (practice.running) {
+        const same = practice.mode === "level" && practice.level && practice.level.key === row.dataset.level;
+        stopPractice(true);
+        if (same) return;
+      }
+      closeResult();
+      selectedLevelKey = row.dataset.level;
+      memoryMode = false;
+      renderBeltPanel();
+      updateStageChrome();
+    });
+
+    // practice: "from memory" toggle for a third star
+    $("#memoryMode").addEventListener("change", (event) => {
+      if (practice.running) { event.target.checked = memoryMode; return; }
+      memoryMode = event.target.checked;
+      updateStageChrome();
+    });
+
+    // level result card
+    $("#levelResult").addEventListener("click", (event) => {
+      const overlay = $("#levelResult");
+      if (event.target === overlay || event.target.closest("[data-result-close]")) {
+        closeResult();
+        return;
+      }
+      if (event.target.closest("[data-result-next]")) {
+        closeResult();
+        memoryMode = false;
+        renderBeltPath();
+        renderBeltPanel();
+        updateStageChrome();
+        const stage = $("#stage");
+        if (stage) stage.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "center" });
+        return;
+      }
+      const replay = event.target.closest("[data-result-replay]");
+      if (replay) {
+        const lv = LEVELS.find((l) => l.key === replay.dataset.resultReplay);
+        closeResult();
+        if (!lv) return;
+        viewUnit = lv.unitIndex;
+        selectedLevelKey = lv.key;
+        renderBeltPath();
+        renderBeltPanel();
+        updateStageChrome();
+      }
+    });
+
+    // practice: progression list & custom builder (delegated)
+    $("#progList").addEventListener("click", (event) => {
+      const chordChip = event.target.closest("[data-custom-chord]");
+      if (chordChip) {
+        if (practice.running) stopPractice(true);
+        const id = chordChip.dataset.customChord;
+        const at = store.custom.indexOf(id);
+        if (at !== -1) store.custom.splice(at, 1);
+        else if (store.custom.length >= 8) { toast("Eight chords is plenty for one loop"); return; }
+        else store.custom.push(id);
+        saveStore();
+        renderProgList();
+        updateStageChrome();
+        return;
+      }
+      if (event.target.closest("[data-custom-clear]")) {
+        if (practice.running) stopPractice(true);
+        store.custom = [];
+        saveStore();
+        renderProgList();
+        updateStageChrome();
+        return;
+      }
+      const option = event.target.closest("[data-prog]");
+      if (option) chooseProgression(option.dataset.prog);
+    });
+
+    // tempo
+    $("#bpm").addEventListener("input", (event) => {
+      const value = Number(event.target.value);
+      store.bpm = value;
+      practice.bpm = value;
+      $("#bpmOut").innerHTML = `${value} <span>BPM</span>`;
+      $("#stageBpm").textContent = `${value} BPM`;
+    });
+    $("#bpm").addEventListener("change", saveStore);
+
+    // bars per chord
+    $("#barsSeg").addEventListener("click", (event) => {
+      const btn = event.target.closest("[data-bars]");
+      if (!btn) return;
+      const value = Number(btn.dataset.bars);
+      if (value === store.bars) return;
+      if (practice.running) stopPractice(true);
+      store.bars = value;
+      saveStore();
+      updateStageChrome();
+    });
+
+    // toggles
+    $("#mingle").addEventListener("change", (event) => {
+      store.mingle = event.target.checked;
+      saveStore();
+    });
+    $("#showNext").addEventListener("change", (event) => {
+      store.showNext = event.target.checked;
+      saveStore();
+      if (practice.running) {
+        const hide = !store.showNext || (practice.mode === "level" && practice.memory);
+        $("#nextUp").classList.toggle("is-hidden", hide);
+      } else {
+        updateStageChrome();
+      }
+    });
+
+    // transport
+    $("#startBtn").addEventListener("click", () => {
+      if (practice.running) stopPractice(true);
+      else startPractice();
+    });
+
+    // space bar transport inside practice view
+    document.addEventListener("keydown", (event) => {
+      if (event.code === "Space" && currentView === "practice") {
+        const tag = (event.target.tagName || "").toLowerCase();
+        if (["input", "button", "textarea", "select", "a"].includes(tag) || event.target.isContentEditable) return;
+        const result = $("#levelResult");
+        if (result && !result.hidden) return;
+        event.preventDefault();
+        if (practice.running) stopPractice(true);
+        else startPractice();
+      }
+      if (event.key === "Escape") {
+        const result = $("#levelResult");
+        if (result && !result.hidden) closeResult();
+        else closeSong();
+      }
+    });
+
+    // songs grid
+    $("#songGrid").addEventListener("click", (event) => {
+      const card = event.target.closest(".song-card");
+      if (card) openSong(card.dataset.song);
+    });
+
+    // song sheet
+    $("#songSheet").addEventListener("click", (event) => {
+      if (event.target.closest("[data-close-song]")) {
+        closeSong();
+        return;
+      }
+      const hearChip = event.target.closest("[data-hear-chord]");
+      if (hearChip) {
+        audio.unlock();
+        audio.strum(byId[hearChip.dataset.hearChord]);
+        return;
+      }
+      const practiseBtn = event.target.closest("[data-practice-song]");
+      if (practiseBtn) {
+        const song = SONGS.find((s) => s.id === practiseBtn.dataset.practiceSong);
+        if (!song) return;
+        const chords = songChords(song).slice(0, 8);
+        if (chords.length < 2) {
+          toast("This one needs at least two chords to loop");
+          return;
+        }
+        store.custom = chords;
+        store.progression = "custom";
+        store.practiceTab = "free";
+        saveStore();
+        go("practice");
+        applyPracticeTab();
+        toast(`"${song.title}" chords loaded in Free strum. Hit start when ready.`);
+      }
+    });
+
+    // tuner
+    $("#tunerGrid").addEventListener("click", (event) => {
+      const btn = event.target.closest("[data-play-tune]");
+      if (btn) ringTune(btn.dataset.playTune);
+    });
+    document.addEventListener("click", (event) => {
+      if (event.target.closest("#tuneAll")) {
+        audio.unlock();
+        audio.strumOpen();
+        $$(".tuner-card").forEach((card) => card.classList.add("is-ringing"));
+        tuneTimers.forEach(clearTimeout);
+        tuneTimers = [setTimeout(() => $$(".tuner-card").forEach((card) => card.classList.remove("is-ringing")), 1900)];
+      }
+    });
+  }
+
+  /* ------------------------------------------------------------------ boot */
+
+  function init() {
+    updateSoundButton();
+    updateStats();
+
+    renderSpotlight(false);
+    renderGrid();
+    ensureSelection();
+    applyPracticeTab();
+    renderSongs();
+    renderTuner();
+    bindEvents();
+
+    const fromHash = (location.hash || "").replace("#", "");
+    if (fromHash.startsWith("song=")) {
+      const songId = fromHash.slice(5);
+      if (SONGS.some((s) => s.id === songId)) {
+        go("songs");
+        openSong(songId);
+      }
+      window.scrollTo(0, 0);
+    } else if (VIEWS.includes(fromHash) && fromHash !== "learn") {
+      go(fromHash);
+      // go() smooth-scrolls to top; on first load just snap there.
+      window.scrollTo(0, 0);
+    }
+  }
+
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
+  else init();
+})();

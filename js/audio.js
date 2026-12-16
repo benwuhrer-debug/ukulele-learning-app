@@ -1,0 +1,348 @@
+/* ==========================================================================
+   audio.js - a small nylon-string ukulele, synthesised in the browser.
+   No recordings: each note is a stack of harmonics that fade at different
+   speeds (bright attack, warm tail), plus a short finger-noise transient,
+   a body tone curve and a touch of room so it does not sound dry.
+   ========================================================================== */
+
+window.UKC = window.UKC || {};
+
+(function () {
+  const OPEN_FREQS = [392.00, 261.63, 329.63, 440.00]; // G4, C4, E4, A4
+  const STRING_TRIM = [0.9, 1.0, 0.95, 0.88];          // thin strings a little quieter
+
+  let ctx = null;
+  let master = null;
+  let muted = false;
+  let warmStarted = false;
+  let warmTimer = null;
+  const warmQueue = [];
+
+  const buffers = new Map();
+  const VARIANTS = 2; // two renderings per pitch, picked at random per strum
+
+  /* ------------------------------------------------------------------ setup */
+
+  function ensure() {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return null;
+
+    if (!ctx) {
+      ctx = new AC();
+
+      master = ctx.createGain();
+      master.gain.value = 1.05;
+
+      // Gentle glue so four ringing strings never clip.
+      const glue = ctx.createDynamicsCompressor();
+      glue.threshold.value = -12;
+      glue.knee.value = 24;
+      glue.ratio.value = 3;
+      glue.attack.value = 0.005;
+      glue.release.value = 0.25;
+      glue.connect(ctx.destination);
+
+      master.connect(glue);
+
+      // Small, dark room. Wet level stays low, just enough to soften the edge.
+      const room = ctx.createConvolver();
+      room.buffer = makeImpulse(1.1, 2.6);
+      const wet = ctx.createGain();
+      wet.gain.value = 0.15;
+      master.connect(room).connect(wet).connect(glue);
+    }
+
+    if (ctx.state === "suspended") ctx.resume();
+    startWarmup();
+    return ctx;
+  }
+
+  // Rendering a note takes a few dozen milliseconds the first time. Do it in
+  // idle slices after the first tap so the next strum starts straight away.
+  function startWarmup() {
+    if (warmStarted) return;
+    warmStarted = true;
+    const chords = UKC.CHORDS || [];
+    const seen = new Set();
+    chords.forEach((chord) => {
+      (chord.frets || []).forEach((fret, i) => {
+        if (fret < 0) return;
+        const freq = OPEN_FREQS[i] * Math.pow(2, fret / 12);
+        const key = Math.round(freq * 100);
+        if (!seen.has(key)) { seen.add(key); warmQueue.push(freq); }
+      });
+    });
+
+    const pump = () => {
+      warmTimer = null;
+      if (!warmQueue.length || !ctx) return;
+      if (muted) { warmTimer = setTimeout(pump, 500); return; }
+      const freq = warmQueue.shift();
+      for (let v = 0; v < VARIANTS; v++) getBuffer(freq, v);
+      warmTimer = setTimeout(pump, 60);
+    };
+    warmTimer = setTimeout(pump, 150);
+  }
+
+  /* ------------------------------------------------------------- dsp helpers */
+
+  // Biquad EQ applied straight to a rendered buffer. Values are gentle: the
+  // point is warmth, not a filter sweep.
+  function applyBiquad(data, type, freq, q, gainDb) {
+    const sr = ctx.sampleRate;
+    const w0 = (2 * Math.PI * freq) / sr;
+    const cos = Math.cos(w0);
+    const sin = Math.sin(w0);
+    const alpha = sin / (2 * q);
+    const A = Math.pow(10, (gainDb || 0) / 40);
+
+    let b0, b1, b2, a0, a1, a2;
+    if (type === "lowpass") {
+      b0 = (1 - cos) / 2; b1 = 1 - cos; b2 = (1 - cos) / 2;
+      a0 = 1 + alpha; a1 = -2 * cos; a2 = 1 - alpha;
+    } else if (type === "highpass") {
+      b0 = (1 + cos) / 2; b1 = -(1 + cos); b2 = (1 + cos) / 2;
+      a0 = 1 + alpha; a1 = -2 * cos; a2 = 1 - alpha;
+    } else { // peaking
+      b0 = 1 + alpha * A; b1 = -2 * cos; b2 = 1 - alpha * A;
+      a0 = 1 + alpha / A; a1 = -2 * cos; a2 = 1 - alpha / A;
+    }
+
+    b0 /= a0; b1 /= a0; b2 /= a0; a1 /= a0; a2 /= a0;
+
+    let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+    for (let i = 0; i < data.length; i++) {
+      const x = data[i];
+      const y = b0 * x + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2;
+      x2 = x1; x1 = x;
+      y2 = y1; y1 = y;
+      data[i] = y;
+    }
+  }
+
+  function makeImpulse(seconds, decay) {
+    const sr = ctx.sampleRate;
+    const len = Math.floor(sr * seconds);
+    const buf = ctx.createBuffer(2, len, sr);
+    const fadeIn = Math.floor(sr * 0.004);
+
+    for (let ch = 0; ch < 2; ch++) {
+      const data = buf.getChannelData(ch);
+      let lp = 0;
+      for (let i = 0; i < len; i++) {
+        const t = i / len;
+        const env = Math.pow(1 - t, decay);
+        const inRamp = i < fadeIn ? i / fadeIn : 1;
+        const white = Math.random() * 2 - 1;
+        lp = lp * 0.55 + white * 0.45; // darken the tail, like a curtained room
+        data[i] = lp * env * inRamp;
+      }
+    }
+    return buf;
+  }
+
+  // Seeded random so the same pitch always renders the same two variants.
+  function seededRandom(seed) {
+    let s = seed >>> 0;
+    return function () {
+      s = (s + 0x6d2b79f5) >>> 0;
+      let t = s;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  /* --------------------------------------------------------------- the string */
+
+  function makeStringBuffer(freq, variant) {
+    const sr = ctx.sampleRate;
+    const duration = 3.0;
+    const len = Math.floor(sr * duration);
+    const out = new Float32Array(len);
+
+    const maxHarm = Math.min(36, Math.floor((sr * 0.44) / freq));
+    const B = 0.00002;                                   // tiny inharmonicity
+    const baseTau = 1.28 * Math.pow(261.63 / freq, 0.42); // seconds, mid-string decay
+    const pluckPos = 0.17 + variant * 0.035;             // where the thumb lands
+    const rand = seededRandom(Math.round(freq * 100) + variant * 7919);
+
+    // Fundamental and friends. Each harmonic is a rotating phasor with its own
+    // exponential decay, which keeps the loop cheap and the pitch exact.
+    for (let n = 1; n <= maxHarm; n++) {
+      const fn = n * freq * Math.sqrt(1 + B * n * n);
+      if (fn > sr * 0.45) break;
+
+      let amp = Math.abs(Math.sin(Math.PI * n * pluckPos)) / Math.pow(n, 1.12);
+      amp *= Math.exp(-n * 0.028); // nylon loses the brittle top end quickly
+
+      const tau = baseTau / (1 + (n - 1) * 0.17);
+      const decay = Math.exp(-1 / (tau * sr));
+      const rot = (2 * Math.PI * fn) / sr;
+      const re = Math.cos(rot) * decay;
+      const im = Math.sin(rot) * decay;
+
+      const phase = rand() * 2 * Math.PI;
+      let c = Math.cos(phase) * amp;
+      let s = Math.sin(phase) * amp;
+
+      for (let i = 0; i < len; i++) {
+        out[i] += c;
+        const nc = c * re - s * im;
+        s = c * im + s * re;
+        c = nc;
+      }
+    }
+
+    // Finger / nail touching the string: 20 ms of band-limited noise.
+    let peak = 0;
+    for (let i = 0; i < len; i++) {
+      const v = Math.abs(out[i]);
+      if (v > peak) peak = v;
+    }
+    const burstLen = Math.min(len, Math.floor(sr * 0.02));
+    let lpFast = 0, lpSlow = 0;
+    for (let i = 0; i < burstLen; i++) {
+      const white = Math.random() * 2 - 1;
+      lpFast += (white - lpFast) * 0.55; // up to roughly 5 kHz
+      lpSlow += (white - lpSlow) * 0.12; // up to roughly 1 kHz
+      const band = lpFast - lpSlow;
+      const env = Math.exp(-i / (sr * 0.005));
+      out[i] += band * env * peak * 0.16;
+    }
+
+    // Ukulele body: lift the low-mids, tame the nasal top, cut the rumble.
+    applyBiquad(out, "highpass", 170, 0.7, 0);
+    applyBiquad(out, "peaking", 290, 1.3, 4.5);
+    applyBiquad(out, "peaking", 560, 1.5, 2.5);
+    applyBiquad(out, "peaking", 1150, 1.1, 2);
+    applyBiquad(out, "peaking", 2300, 1.0, -2);
+    applyBiquad(out, "lowpass", 7800, 0.7, 0);
+
+    // Normalise, then fade in and out so the buffer never clicks.
+    let max = 0;
+    for (let i = 0; i < len; i++) {
+      const v = Math.abs(out[i]);
+      if (v > max) max = v;
+    }
+    const norm = max > 0 ? 0.9 / max : 1;
+    const fadeIn = Math.max(1, Math.floor(sr * 0.002));
+    const fadeOut = Math.floor(sr * 0.45);
+    for (let i = 0; i < len; i++) {
+      let v = out[i] * norm;
+      if (i < fadeIn) v *= i / fadeIn;
+      if (i > len - fadeOut) {
+        const t = (len - i) / fadeOut;
+        v *= t * t * (3 - 2 * t); // smooth cosine-ish tail
+      }
+      out[i] = v;
+    }
+
+    const buf = ctx.createBuffer(1, len, sr);
+    buf.copyToChannel(out, 0);
+    return buf;
+  }
+
+  function getBuffer(freq, variant) {
+    const key = Math.round(freq * 100) + ":" + variant;
+    let buf = buffers.get(key);
+    if (!buf) {
+      buf = makeStringBuffer(freq, variant);
+      buffers.set(key, buf);
+    }
+    return buf;
+  }
+
+  function noteFreq(openFreq, fret) {
+    return openFreq * Math.pow(2, fret / 12);
+  }
+
+  function pluck(freq, when, gainValue, variant) {
+    const v = variant === undefined ? Math.floor(Math.random() * VARIANTS) : variant;
+    const src = ctx.createBufferSource();
+    src.buffer = getBuffer(freq, v);
+    const gain = ctx.createGain();
+    gain.gain.value = gainValue;
+    src.connect(gain).connect(master);
+    src.start(when);
+    return src;
+  }
+
+  /* ------------------------------------------------------------------ public */
+
+  const audio = {
+    get muted() { return muted; },
+    setMuted(value) {
+      muted = !!value;
+    },
+
+    /* Strum a chord object from data.js. order down: G, C, E, A. */
+    strum(chord, when, opts) {
+      const options = opts || {};
+      if (muted || !chord) return;
+      if (!ensure()) return;
+      const t0 = Math.max(ctx.currentTime + 0.01, when || 0);
+      const dir = options.up ? -1 : 1;
+      const spread = options.spread === undefined ? 0.028 : options.spread;
+      const level = options.gain === undefined ? 0.34 : options.gain;
+      const variant = Math.floor(Math.random() * VARIANTS);
+
+      chord.frets.forEach((fret, i) => {
+        const freq = noteFreq(OPEN_FREQS[i], fret);
+        const order = dir === 1 ? i : 3 - i;
+        const jitter = (Math.random() - 0.5) * 0.006;
+        pluck(freq, t0 + order * spread + jitter, level * STRING_TRIM[i], variant);
+      });
+    },
+
+    /* One open string, used by the tuner. */
+    pluckOpen(freq, when) {
+      if (muted) return;
+      if (!ensure()) return;
+      const t0 = Math.max(ctx.currentTime + 0.01, when || 0);
+      pluck(freq, t0, 0.62, 0);
+    },
+
+    /* Open strings G C E A, one relaxed down-strum. */
+    strumOpen(when) {
+      if (muted) return;
+      if (!ensure()) return;
+      const t0 = Math.max(ctx.currentTime + 0.01, when || 0);
+      const variant = Math.floor(Math.random() * VARIANTS);
+      OPEN_FREQS.forEach((freq, i) => {
+        pluck(freq, t0 + i * 0.032, 0.36 * STRING_TRIM[i], variant);
+      });
+    },
+
+    /* Metronome click: a soft wooden tock, accent on the first beat. */
+    tick(when, accent) {
+      if (muted) return;
+      if (!ensure()) return;
+      const t = Math.max(ctx.currentTime + 0.005, when || 0);
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      const top = accent ? 1320 : 940;
+      osc.frequency.setValueAtTime(top, t);
+      osc.frequency.exponentialRampToValueAtTime(top * 0.72, t + 0.045);
+      gain.gain.setValueAtTime(0.0001, t);
+      gain.gain.exponentialRampToValueAtTime(accent ? 0.17 : 0.09, t + 0.004);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + (accent ? 0.07 : 0.05));
+      osc.connect(gain).connect(master);
+      osc.start(t);
+      osc.stop(t + 0.085);
+    },
+
+    now() {
+      if (!ctx) return 0;
+      return ctx.currentTime;
+    },
+
+    /* Call from a user gesture so the browser lets sound out. */
+    unlock() {
+      ensure();
+    }
+  };
+
+  UKC.audio = audio;
+})();

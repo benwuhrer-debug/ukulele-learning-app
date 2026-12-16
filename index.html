@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ukulele Center for Boob</title>
+<meta name="description" content="A friendly place to learn ukulele chords, practise changes, play songs and tune up.">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<div class="ambient" aria-hidden="true">
+  <div class="blob blob-peach"></div>
+  <div class="blob blob-mint"></div>
+  <div class="blob blob-mango"></div>
+</div>
+
+<header class="topbar">
+  <a class="brand" href="#learn" data-go="learn">
+    <span class="brand-mark" aria-hidden="true">
+      <svg viewBox="0 0 40 40" fill="none">
+        <path d="M13 4.5c2.6 0 3.4 2 3.4 4.2v9.1h-3.4z" fill="currentColor" opacity=".9"/>
+        <path d="M16.4 17.2c6.2 0 11.2 4.3 11.2 10.1 0 5.2-4.4 8.2-9.2 8.2-4.9 0-9.5-3.2-9.5-8.5 0-5.7 3.3-9.8 7.5-9.8z" fill="currentColor" opacity=".22"/>
+        <circle cx="18.6" cy="27.4" r="3.4" stroke="currentColor" stroke-width="1.6"/>
+        <path d="M18.6 8.8v11.4M20.4 9.6l.1 10.7M16.8 9.6l-.1 10.7" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" opacity=".65"/>
+      </svg>
+    </span>
+    <span class="brand-text">Ukulele Center <em>for Boob</em></span>
+  </a>
+
+  <nav class="tabs" role="tablist" aria-label="Sections">
+    <button class="tab is-active" role="tab" aria-selected="true" data-go="learn">Chords</button>
+    <button class="tab" role="tab" aria-selected="false" data-go="practice">Practice</button>
+    <button class="tab" role="tab" aria-selected="false" data-go="songs">Songs</button>
+    <button class="tab" role="tab" aria-selected="false" data-go="tune">Tune</button>
+  </nav>
+
+  <div class="topbar-side">
+    <div class="mini-belt" id="miniBelt" title="Your belt">
+      <span class="mini-belt-band" id="miniBeltBand" aria-hidden="true"></span>
+      <span class="mini-belt-text" id="miniBeltText">Next: White</span>
+    </div>
+    <div class="mini-stats" aria-label="Your progress">
+      <div class="mini-stat" title="Practice streak">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.2c.4 2.3-.8 3.4-2 4.6-1.5 1.5-2.6 3-2.6 5.2a4.7 4.7 0 0 0 9.4.2c0-1.6-.7-2.7-1.4-3.7-.3 1-.9 1.7-1.7 2 .6-2.9-.2-5.6-1.7-8.3Z" fill="currentColor"/></svg>
+        <span id="statStreak">0</span>
+      </div>
+      <div class="mini-stat" title="Total practice minutes">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7.4" stroke="currentColor" stroke-width="1.6" fill="none"/><path d="M10 5.8V10l2.9 1.8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>
+        <span id="statMinutes">0</span><span class="unit">min</span>
+      </div>
+      <div class="mini-stat" title="Chords you marked as known">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m10 2.6 2.2 4.5 5 .7-3.6 3.5.9 5-4.5-2.4-4.5 2.4.9-5L2.8 7.8l5-.7Z" fill="currentColor"/></svg>
+        <span id="statChords">0</span>
+      </div>
+    </div>
+    <button class="icon-btn" id="soundToggle" type="button" aria-pressed="true" title="Sound on. Click to mute.">
+      <svg class="icon-on" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.2L12 5.6v12.8L7.2 14.5H4z" fill="currentColor"/><path d="M15.6 8.6a4.8 4.8 0 0 1 0 6.8M18.3 6.2a8.3 8.3 0 0 1 0 11.6" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round"/></svg>
+      <svg class="icon-off" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.2L12 5.6v12.8L7.2 14.5H4z" fill="currentColor"/><path d="m16 9 4.6 6M20.6 9 16 15" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+    </button>
+  </div>
+</header>
+
+<main id="main">
+
+  <!-- ========== LEARN ========== -->
+  <section class="view is-active" id="view-learn" role="tabpanel" aria-label="Chords">
+    <div class="hero">
+      <div class="hero-copy">
+        <p class="eyebrow">Four strings, zero pressure</p>
+        <h1>Learn the chords that <span class="accent">unlock a thousand songs</span></h1>
+        <p class="lede">Tap any chord to hear it ring and see where your fingers go. Mark the ones you know, then take them into the practice room.</p>
+        <div class="hero-actions">
+          <button class="btn btn-primary" type="button" data-go="practice">
+            Start practising
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h11m0 0-4.3-4.3M15 10l-4.3 4.3" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+          <button class="btn btn-ghost" type="button" id="surpriseChord">
+            Surprise me
+          </button>
+        </div>
+        <div class="known-bar" aria-hidden="false">
+          <div class="known-bar-top">
+            <span id="knownLabel">0 of 15 chords under your belt</span>
+            <span class="known-pct" id="knownPct">0%</span>
+          </div>
+          <div class="track"><div class="fill" id="knownFill"></div></div>
+        </div>
+      </div>
+
+      <div class="hero-art" aria-hidden="true">
+        <svg class="uke" viewBox="0 0 320 400" fill="none">
+          <defs>
+            <linearGradient id="ukeBody" x1="120" y1="150" x2="250" y2="360" gradientUnits="userSpaceOnUse">
+              <stop stop-color="#F6B86A"/><stop offset=".55" stop-color="#E58C57"/><stop offset="1" stop-color="#C9683F"/>
+            </linearGradient>
+            <linearGradient id="ukeNeck" x1="120" y1="30" x2="180" y2="200" gradientUnits="userSpaceOnUse">
+              <stop stop-color="#7A4632"/><stop offset="1" stop-color="#4C2A22"/>
+            </linearGradient>
+            <radialGradient id="ukeShine" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(150 235) rotate(52) scale(120)">
+              <stop stop-color="#fff" stop-opacity=".42"/><stop offset="1" stop-color="#fff" stop-opacity="0"/>
+            </radialGradient>
+          </defs>
+          <g transform="rotate(-16 160 220)">
+            <rect x="139" y="26" width="30" height="152" rx="9" fill="url(#ukeNeck)"/>
+            <rect x="133" y="20" width="42" height="30" rx="8" fill="#3B2119"/>
+            <rect x="139" y="44" width="30" height="4" rx="2" fill="#F3E3CE" opacity=".7"/>
+            <rect x="139" y="62" width="30" height="3" rx="1.5" fill="#F3E3CE" opacity=".5"/>
+            <rect x="139" y="80" width="30" height="3" rx="1.5" fill="#F3E3CE" opacity=".5"/>
+            <rect x="139" y="98" width="30" height="3" rx="1.5" fill="#F3E3CE" opacity=".5"/>
+            <path d="M152 156c44 0 78 16 78 44 0 18-14 26-22 34 20 8 34 24 34 48 0 44-40 74-88 74s-88-30-88-74c0-24 14-40 34-48-8-8-22-16-22-34 0-28 34-44 74-44Z" fill="url(#ukeBody)"/>
+            <path d="M152 156c44 0 78 16 78 44 0 18-14 26-22 34 20 8 34 24 34 48 0 44-40 74-88 74s-88-30-88-74c0-24 14-40 34-48-8-8-22-16-22-34 0-28 34-44 74-44Z" fill="url(#ukeShine)"/>
+            <circle cx="152" cy="258" r="27" fill="#3B2119"/>
+            <circle cx="152" cy="258" r="27" stroke="#F3D9BA" stroke-width="2.5" opacity=".55"/>
+            <rect x="192" y="300" width="44" height="10" rx="5" fill="#5A3226"/>
+            <path d="M143 60v250M149 60v250M155 60v250M161 60v250" stroke="#FFF8E7" stroke-width="1.6" opacity=".9"/>
+            <path d="M143 60v250M161 60v250" stroke="#2E1B16" stroke-width=".7" opacity=".35"/>
+            <circle cx="143" cy="292" r="3" fill="#FFF8E7"/>
+            <circle cx="149" cy="292" r="3" fill="#FFF8E7"/>
+            <circle cx="155" cy="292" r="3" fill="#FFF8E7"/>
+            <circle cx="161" cy="292" r="3" fill="#FFF8E7"/>
+          </g>
+        </svg>
+        <span class="float-chip chip-1">C</span>
+        <span class="float-chip chip-2">Am</span>
+        <span class="float-chip chip-3">G7</span>
+      </div>
+    </div>
+
+    <div class="learn-layout">
+      <aside class="card spotlight" aria-live="polite" id="spotlight">
+        <!-- filled by JS -->
+      </aside>
+
+      <div class="library">
+        <div class="library-head">
+          <h2 class="section-title">Chord library</h2>
+          <div class="filters" role="group" aria-label="Filter chords">
+            <button class="filter is-active" type="button" data-filter="all">All</button>
+            <button class="filter" type="button" data-filter="major">Major</button>
+            <button class="filter" type="button" data-filter="minor">Minor</button>
+            <button class="filter" type="button" data-filter="seventh">7th</button>
+          </div>
+        </div>
+        <div class="chord-grid" id="chordGrid"><!-- filled by JS --></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========== PRACTICE ========== -->
+  <section class="view" id="view-practice" role="tabpanel" aria-label="Practice">
+    <div class="page-head practice-head">
+      <div>
+        <p class="eyebrow">The practice room</p>
+        <h1>Collect every belt, <span class="accent">one chord at a time</span></h1>
+        <p class="lede">Twenty units, each teaching one new skill in 15 short levels. Finish a level with 2 stars or more and it counts towards your next belt.</p>
+      </div>
+      <div class="practice-switch" role="tablist" aria-label="Practice style">
+        <button type="button" role="tab" data-ptab="belts" id="ptabBelts" class="is-active" aria-selected="true">Belt path</button>
+        <button type="button" role="tab" data-ptab="free" id="ptabFree" aria-selected="false">Free strum</button>
+      </div>
+    </div>
+
+    <section class="belt-path card" id="beltPath" aria-label="Your belt journey">
+      <div class="belt-next" id="beltNext"><!-- filled by JS --></div>
+      <ol class="belt-track" id="beltTrack"><!-- filled by JS --></ol>
+    </section>
+
+    <div class="practice-layout">
+      <div class="card unit-panel" id="beltPanel"><!-- filled by JS --></div>
+
+      <div class="card controls" id="freePanel" hidden>
+        <div class="control-block">
+          <h3>Progression</h3>
+          <div class="prog-list" id="progList" role="radiogroup" aria-label="Progression"></div>
+        </div>
+
+        <div class="control-block">
+          <div class="control-label">
+            <h3>Tempo</h3>
+            <output id="bpmOut" for="bpm">72 <span>BPM</span></output>
+          </div>
+          <input type="range" id="bpm" min="40" max="160" step="2" value="72" aria-label="Tempo in beats per minute">
+          <div class="range-hint"><span>slow and steady</span><span>show off</span></div>
+        </div>
+
+        <div class="control-block">
+          <div class="control-label">
+            <h3>Bars per chord</h3>
+          </div>
+          <div class="segmented" id="barsSeg" role="radiogroup" aria-label="Bars per chord">
+            <button type="button" data-bars="1">1</button>
+            <button type="button" data-bars="2" class="is-active">2</button>
+            <button type="button" data-bars="4">4</button>
+          </div>
+        </div>
+
+        <p class="free-hint">Free strum is your playground: pick any chords, any tempo. It never changes your belts or stars.</p>
+      </div>
+
+      <div class="card stage" id="stage">
+        <div class="stage-top">
+          <span class="stage-label" id="stageLabel">Level 1 of 15</span>
+          <span class="bpm-chip" id="stageBpm">72 BPM</span>
+        </div>
+
+        <div class="level-progress" id="levelProgress" hidden><div class="level-progress-fill" id="levelProgressFill"></div></div>
+
+        <div class="dial" id="dial">
+          <div class="dial-inner">
+            <span class="dial-chord" id="dialChord">C</span>
+            <div class="dial-diagram" id="dialDiagram"></div>
+            <span class="dial-sub" id="dialSub">3 fingers down · 3 strings open</span>
+          </div>
+        </div>
+
+        <div class="beat-dots" id="beatDots" aria-hidden="true">
+          <span></span><span></span><span></span><span></span>
+        </div>
+
+        <div class="next-up" id="nextUp">
+          <span class="next-label">Next up</span>
+          <div class="next-chord">
+            <span class="next-name" id="nextName">Am</span>
+            <div class="next-diagram" id="nextDiagram"></div>
+          </div>
+        </div>
+
+        <div class="stage-toggles">
+          <label class="switch">
+            <input type="checkbox" id="mingle" checked>
+            <span class="switch-ui" aria-hidden="true"></span>
+            <span class="switch-text">Count me in</span>
+          </label>
+          <label class="switch">
+            <input type="checkbox" id="showNext" checked>
+            <span class="switch-ui" aria-hidden="true"></span>
+            <span class="switch-text">Show what's next</span>
+          </label>
+          <label class="switch memory-switch" id="memoryWrap">
+            <input type="checkbox" id="memoryMode">
+            <span class="switch-ui" aria-hidden="true"></span>
+            <span class="switch-text">From memory <small>Hide the diagrams and a finished level earns 3 stars</small></span>
+          </label>
+        </div>
+
+        <div class="stage-transport">
+          <button class="btn btn-primary btn-wide" type="button" id="startBtn">
+            <svg class="play-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M6.5 4.2 15 10l-8.5 5.8z" fill="currentColor"/></svg>
+            <span>Start the level</span>
+          </button>
+          <p class="session-note" id="sessionNote">Space bar starts and stops too.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========== SONGS ========== -->
+  <section class="view" id="view-songs" role="tabpanel" aria-label="Songs">
+    <div class="page-head">
+      <div>
+        <p class="eyebrow">Songs for four strings</p>
+        <h1>Real tunes, familiar chords</h1>
+        <p class="lede">Every song here uses chords from the library. Open a sheet, strum the shapes you know, sing if you dare.</p>
+      </div>
+    </div>
+
+    <div class="song-grid" id="songGrid"><!-- filled by JS --></div>
+    <div class="song-sheet" id="songSheet" hidden><!-- filled by JS --></div>
+  </section>
+
+  <!-- ========== TUNE ========== -->
+  <section class="view" id="view-tune" role="tabpanel" aria-label="Tune">
+    <div class="page-head">
+      <div>
+        <p class="eyebrow">Before you play</p>
+        <h1>Tune up, G C E A</h1>
+        <p class="lede">Tap a string to hear the note it should match. Tune up to the pitch, never down, so the string holds.</p>
+      </div>
+    </div>
+
+    <div class="tuner-grid" id="tunerGrid"><!-- filled by JS --></div>
+
+    <div class="card tuner-tips">
+      <h3>Small tuning rituals that save strings</h3>
+      <ul>
+        <li><strong>Tune up to the note.</strong> If you overshoot, loosen below it and come back up.</li>
+        <li><strong>The G is the odd one.</strong> Standard ukulele G sits an octave above the C, the classic reentrant sound.</li>
+        <li><strong>New strings wander.</strong> Expect a week of small corrections while they settle.</li>
+      </ul>
+    </div>
+  </section>
+
+</main>
+
+<footer class="footer">
+  <span>Ukulele Center for Boob</span>
+  <span class="dot" aria-hidden="true">·</span>
+  <span>Made for slow evenings and four strings</span>
+</footer>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<div class="level-result" id="levelResult" hidden><!-- result card filled by JS --></div>
+
+<script src="js/data.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
