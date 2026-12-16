@@ -1403,7 +1403,7 @@ input[type="range"]::-moz-range-thumb {
   color: var(--ink-faint);
 }
 
-/* 3, 2, 1 count-in: a centred veil over the page after Start is pressed,
+/* 4, 3, 2, 1 count-in: a centred veil over the page after Start is pressed,
    so the numbers are visible wherever the learner happened to scroll. */
 
 .count-in {

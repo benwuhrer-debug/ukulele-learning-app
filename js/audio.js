@@ -67,8 +67,8 @@ window.UKC = window.UKC || {};
   }
 
   // Rendering a note takes a few dozen milliseconds the first time. Do it in
-  // the background after the first tap, one buffer at a time, so the 3, 2, 1
-  // count-in and the chord ring stay smooth while the other chords warm up.
+  // the background after the first tap, one buffer at a time, so the count-in
+  // and the chord ring stay smooth while the other chords warm up.
   function startWarmup() {
     if (warmStarted) return;
     warmStarted = true;
@@ -373,7 +373,7 @@ window.UKC = window.UKC || {};
       return ctx.currentTime;
     },
 
-    /* Hold the background warming (during the 3, 2, 1 count-in) and let it go again. */
+    /* Hold the background warming (during the 4, 3, 2, 1 count-in) and let it go again. */
     holdWarm(hold) {
       warmPaused = !!hold;
     },

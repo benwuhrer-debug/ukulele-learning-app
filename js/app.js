@@ -409,9 +409,9 @@
     memory: false,
     pattern: "down",       // strum feel for the current run: down, beats or island
     micRun: null,          // listening state while a mic-checked level is playing
-    countStart: 0,         // when the "3" of the count-in sounds
+    countStart: 0,         // when the "4" of the count-in sounds
     countBeat: 0.8,        // seconds per count
-    countStarts: [],       // clock times of the 3, 2, 1 beats
+    countStarts: [],       // clock times of the 4, 3, 2, 1 beats
     countScheduled: 0,     // how many count ticks have gone to the audio clock
     countShown: 0,         // number currently on screen (0 when counting is over)
     countDone: false
@@ -521,7 +521,7 @@
   const MIC_NOTE_PCS = [7, 0, 4, 9];        // G, C, E, A as pitch classes (C = 0)
   const MIC_BAND = { lo: 248, hi: 545 };    // every chord fundamental in the library sits in here
   const MIC_CENTS = 50;                     // how far a spectral peak may sit from the exact note
-  const COUNT_BEATS = 3;                    // "3, 2, 1" before the first chord (at least 1.5s, so the mic also gets its quiet tuning-in time)
+  const COUNT_BEATS = 4;                    // "4, 3, 2, 1" before the first chord (at least 2s, so the mic also gets its quiet tuning-in time)
   const MIC_SETTLE = 0.2;                   // skip the strum attack at the start of each chord
   const MIC_TAIL = 0.06;                    // and the string change at the very end
   const MIC_PASS_RATIO = 0.65;              // lenient: about two thirds of the changes
@@ -1003,18 +1003,18 @@
     updateStrumStrip(practice.pattern, pos % BEATS_PER_BAR);
   }
 
-  /* ---- 3, 2, 1 count-in before the first chord ---- */
+  /* ---- 4, 3, 2, 1 count-in before the first chord ---- */
 
   // Each count lasts one beat, kept between half a second and a second so the
-  // numbers stay readable at any tempo. Three counts always outlast the mic's
-  // quiet tuning-in time (3 x 0.5s = 1.5s > 1.15s).
+  // numbers stay readable at any tempo. Four counts always outlast the mic's
+  // quiet tuning-in time (4 x 0.5s = 2s > 1.15s).
   function countInBeat(bpm) {
     return Math.min(1, Math.max(0.5, 60 / bpm));
   }
 
   const COUNT_RING = 2 * Math.PI * 94; // length of the count-in ring (matches the SVG circle r=94)
 
-  // Big number over the page: 3, 2, 1, then the veil lifts and the level begins.
+  // Big number over the page: 4, 3, 2, 1, then the veil lifts and the level begins.
   function updateCountIn(now) {
     const box = $("#countIn");
     if (!box) return;
@@ -1196,12 +1196,15 @@
 
   function scheduleAhead() {
     if (!practice.running) return;
+    // The 25ms scheduler also ticks the count-in, so 4, 3, 2, 1 stays on time
+    // even if an animation frame is late.
+    updateCountIn(clock());
     const horizon = clock() + 0.14;
     const beatsPerChord = BEATS_PER_BAR * practice.bars;
     const loopBeats = beatsPerChord * practice.chords.length;
     const limit = practice.mode === "level" ? practice.totalBeats : Infinity;
 
-    // Count-in ticks: "3" accented, then "2" and "1" soft.
+    // Count-in ticks: "4" accented, then "3", "2" and "1" soft.
     while (practice.countScheduled < practice.countStarts.length && practice.countStarts[practice.countScheduled] < horizon) {
       if (store.mingle) audio.tick(practice.countStarts[practice.countScheduled], practice.countScheduled === 0);
       practice.countScheduled += 1;
@@ -1327,7 +1330,7 @@
     practice.lastNoteTime = clock();
     practice.startedAt = performance.now();
     practice.labelTick = 0;
-    // A 3, 2, 1 count-in on the beat before the first chord. With mic check on
+    // A 4, 3, 2, 1 count-in on the beat before the first chord. With mic check on
     // it also gives the mic its quiet tuning-in moment before the first strum.
     // The first chord is rendered up front and the rest of the sound library
     // waits for the count-in to finish, so the numbers never stutter.
