@@ -15,6 +15,7 @@ window.UKC = window.UKC || {};
   let master = null;
   let muted = false;
   let warmStarted = false;
+  let warmPaused = false; // set while a count-in is running, so its frames stay smooth
   let warmTimer = null;
   const warmQueue = [];
 
@@ -66,7 +67,8 @@ window.UKC = window.UKC || {};
   }
 
   // Rendering a note takes a few dozen milliseconds the first time. Do it in
-  // idle slices after the first tap so the next strum starts straight away.
+  // the background after the first tap, one buffer at a time, so the 3, 2, 1
+  // count-in and the chord ring stay smooth while the other chords warm up.
   function startWarmup() {
     if (warmStarted) return;
     warmStarted = true;
@@ -77,17 +79,22 @@ window.UKC = window.UKC || {};
         if (fret < 0) return;
         const freq = OPEN_FREQS[i] * Math.pow(2, fret / 12);
         const key = Math.round(freq * 100);
-        if (!seen.has(key)) { seen.add(key); warmQueue.push(freq); }
+        if (!seen.has(key)) {
+          seen.add(key);
+          for (let v = 0; v < VARIANTS; v++) warmQueue.push({ freq: freq, variant: v });
+        }
       });
     });
 
+    // One buffer every so often, on an ordinary timer: the count-in and the
+    // chord ring keep their frames between slices while the chords warm up.
     const pump = () => {
       warmTimer = null;
       if (!warmQueue.length || !ctx) return;
-      if (muted) { warmTimer = setTimeout(pump, 500); return; }
-      const freq = warmQueue.shift();
-      for (let v = 0; v < VARIANTS; v++) getBuffer(freq, v);
-      warmTimer = setTimeout(pump, 60);
+      if (muted || warmPaused) { warmTimer = setTimeout(pump, 150); return; }
+      const job = warmQueue.shift();
+      getBuffer(job.freq, job.variant);
+      warmTimer = setTimeout(pump, 110);
     };
     warmTimer = setTimeout(pump, 150);
   }
@@ -364,6 +371,22 @@ window.UKC = window.UKC || {};
     now() {
       if (!ctx) return 0;
       return ctx.currentTime;
+    },
+
+    /* Hold the background warming (during the 3, 2, 1 count-in) and let it go again. */
+    holdWarm(hold) {
+      warmPaused = !!hold;
+    },
+
+    /* Render one chord's notes right now, so it is ready the moment the count-in ends. */
+    prepareChord(chord) {
+      if (muted || !chord) return;
+      if (!ensure()) return;
+      chord.frets.forEach((fret, i) => {
+        if (fret < 0) return;
+        const freq = OPEN_FREQS[i] * Math.pow(2, fret / 12);
+        for (let v = 0; v < VARIANTS; v++) getBuffer(freq, v);
+      });
     },
 
     /* True once there is an audio clock to schedule against. */

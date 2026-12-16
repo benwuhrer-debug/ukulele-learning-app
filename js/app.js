@@ -408,7 +408,13 @@
     level: null,
     memory: false,
     pattern: "down",       // strum feel for the current run: down, beats or island
-    micRun: null           // listening state while a mic-checked level is playing
+    micRun: null,          // listening state while a mic-checked level is playing
+    countStart: 0,         // when the "3" of the count-in sounds
+    countBeat: 0.8,        // seconds per count
+    countStarts: [],       // clock times of the 3, 2, 1 beats
+    countScheduled: 0,     // how many count ticks have gone to the audio clock
+    countShown: 0,         // number currently on screen (0 when counting is over)
+    countDone: false
   };
   const BEATS_PER_BAR = 4;
 
@@ -515,7 +521,7 @@
   const MIC_NOTE_PCS = [7, 0, 4, 9];        // G, C, E, A as pitch classes (C = 0)
   const MIC_BAND = { lo: 248, hi: 545 };    // every chord fundamental in the library sits in here
   const MIC_CENTS = 50;                     // how far a spectral peak may sit from the exact note
-  const MIC_LEAD = 1.15;                    // quiet get-ready seconds before the first chord
+  const COUNT_BEATS = 3;                    // "3, 2, 1" before the first chord (at least 1.5s, so the mic also gets its quiet tuning-in time)
   const MIC_SETTLE = 0.2;                   // skip the strum attack at the start of each chord
   const MIC_TAIL = 0.06;                    // and the string change at the very end
   const MIC_PASS_RATIO = 0.65;              // lenient: about two thirds of the changes
@@ -997,6 +1003,67 @@
     updateStrumStrip(practice.pattern, pos % BEATS_PER_BAR);
   }
 
+  /* ---- 3, 2, 1 count-in before the first chord ---- */
+
+  // Each count lasts one beat, kept between half a second and a second so the
+  // numbers stay readable at any tempo. Three counts always outlast the mic's
+  // quiet tuning-in time (3 x 0.5s = 1.5s > 1.15s).
+  function countInBeat(bpm) {
+    return Math.min(1, Math.max(0.5, 60 / bpm));
+  }
+
+  const COUNT_RING = 2 * Math.PI * 94; // length of the count-in ring (matches the SVG circle r=94)
+
+  // Big number over the page: 3, 2, 1, then the veil lifts and the level begins.
+  function updateCountIn(now) {
+    const box = $("#countIn");
+    if (!box) return;
+    if (now < practice.startTime) {
+      const index = Math.max(0, Math.min(COUNT_BEATS - 1, Math.floor((now - practice.countStart) / practice.countBeat)));
+      const n = COUNT_BEATS - index;
+      if (practice.countShown !== n) {
+        practice.countShown = n;
+        const num = $("#countInNum");
+        num.textContent = String(n);
+        num.classList.remove("is-pop");
+        void num.offsetWidth;
+        num.classList.add("is-pop");
+        const live = $("#countLive");
+        if (live) live.textContent = `${n}`;
+      }
+      box.hidden = false;
+      // The ring fills once per count, like a little timer that restarts on each tick.
+      const frac = Math.max(0, Math.min(1, (now - practice.countStarts[index]) / practice.countBeat));
+      const ring = $("#countInRing");
+      if (ring) ring.style.strokeDashoffset = String(COUNT_RING * (1 - frac));
+      return;
+    }
+    if (!practice.countDone) {
+      practice.countDone = true;
+      practice.countShown = 0;
+      box.hidden = true;
+      audio.holdWarm(false);
+      const live = $("#countLive");
+      if (live) live.textContent = "Go";
+      if (practice.mode === "level" && practice.level) {
+        $("#stageLabel").textContent = `Playing · Level ${practice.level.index + 1} · ${BELTS[practice.level.unitIndex].name} belt`;
+      } else {
+        $("#stageLabel").textContent = `Playing · ${activeProg().name}`;
+      }
+    }
+  }
+
+  // Clears the count-in when a run is stopped (or restarted) mid-count.
+  function hideCountIn() {
+    practice.countShown = 0;
+    practice.countDone = true;
+    audio.holdWarm(false);
+    const box = $("#countIn");
+    if (box) box.hidden = true;
+    const live = $("#countLive");
+    if (live) live.textContent = "";
+  }
+
   function setDots(activeBeat) {
     $$("#beatDots span").forEach((dot, i) => {
       dot.classList.toggle("is-on", i === activeBeat);
@@ -1134,6 +1201,12 @@
     const loopBeats = beatsPerChord * practice.chords.length;
     const limit = practice.mode === "level" ? practice.totalBeats : Infinity;
 
+    // Count-in ticks: "3" accented, then "2" and "1" soft.
+    while (practice.countScheduled < practice.countStarts.length && practice.countStarts[practice.countScheduled] < horizon) {
+      if (store.mingle) audio.tick(practice.countStarts[practice.countScheduled], practice.countScheduled === 0);
+      practice.countScheduled += 1;
+    }
+
     while (practice.beatCounter < limit && practice.nextTime < horizon) {
       const pos = practice.beatCounter % loopBeats;
       const chordIdx = Math.floor(pos / beatsPerChord);
@@ -1177,6 +1250,7 @@
   function frame() {
     if (!practice.running) return;
     const now = clock();
+    updateCountIn(now);
     while (practice.events.length && practice.events[0].time <= now) {
       const ev = practice.events.shift();
       practice.lastEvent = ev;
@@ -1199,10 +1273,12 @@
     // countdown to the next chord change, plus the moving strum-pattern arrow
     updateChangeCue(now);
 
-    // smooth progress around the dial for the current beat
-    const beatSec = 60 / practice.bpm;
-    const pct = Math.max(0, Math.min(1, (now - practice.lastNoteTime) / beatSec));
-    $("#dial").style.setProperty("--progress", `${Math.round(pct * 360)}deg`);
+    // smooth progress around the dial for the current beat (the count-in drives its own ring)
+    if (now >= practice.startTime) {
+      const beatSec = 60 / practice.bpm;
+      const pct = Math.max(0, Math.min(1, (now - practice.lastNoteTime) / beatSec));
+      $("#dial").style.setProperty("--progress", `${Math.round(pct * 360)}deg`);
+    }
 
     if (practice.mode === "level") {
       const span = Math.max(0.001, practice.endTime - practice.startTime);
@@ -1216,13 +1292,18 @@
     const wall = (performance.now() - practice.startedAt) / 1000;
     if (performance.now() - practice.labelTick > 240) {
       practice.labelTick = performance.now();
-      if (practice.mode === "level" && practice.level) {
+      if (now < practice.startTime) {
+        $("#sessionNote").textContent = practice.micRun
+          ? "Mic check · tuning in to the room. Demo strums stay silent."
+          : practice.memory
+            ? "From memory · trust your fingers."
+            : `Hands ready. First chord is ${practice.chords[0]}.`;
+      } else if (practice.mode === "level" && practice.level) {
+        const beatSec = 60 / practice.bpm;
         const loopBeats = BEATS_PER_BAR * practice.bars * practice.chords.length;
         const elapsedBeats = Math.max(0, Math.min(practice.totalBeats, Math.floor((now - practice.startTime) / beatSec)));
         const round = Math.min(practice.level.rounds, Math.floor(elapsedBeats / loopBeats) + 1);
-        $("#sessionNote").textContent = practice.micRun && now < practice.startTime
-          ? "Mic check · get ready, demo strums are silent"
-          : `Round ${round} of ${practice.level.rounds} · ${formatClock(wall)} elapsed`;
+        $("#sessionNote").textContent = `Round ${round} of ${practice.level.rounds} · ${formatClock(wall)} elapsed`;
       } else {
         $("#sessionNote").textContent = `Session time ${formatClock(wall)} · it saves when you stop`;
       }
@@ -1230,7 +1311,7 @@
     practice.rafId = requestAnimationFrame(frame);
   }
 
-  function beginTransport(chords, bpm, bars, mode, level, memory, totalBeats, leadIn) {
+  function beginTransport(chords, bpm, bars, mode, level, memory, totalBeats) {
     audio.unlock();
     practice.running = true;
     practice.mode = mode;
@@ -1246,9 +1327,27 @@
     practice.lastNoteTime = clock();
     practice.startedAt = performance.now();
     practice.labelTick = 0;
-    practice.nextTime = clock() + (leadIn || 0.16);
+    // A 3, 2, 1 count-in on the beat before the first chord. With mic check on
+    // it also gives the mic its quiet tuning-in moment before the first strum.
+    // The first chord is rendered up front and the rest of the sound library
+    // waits for the count-in to finish, so the numbers never stutter.
+    const firstChord = byId[chords[0]];
+    if (firstChord) audio.prepareChord(firstChord);
+    audio.holdWarm(true);
+    const countStart = clock() + 0.12;
+    const countBeat = countInBeat(bpm);
+    practice.countStart = countStart;
+    practice.countBeat = countBeat;
+    practice.countStarts = [];
+    for (let i = 0; i < COUNT_BEATS; i++) practice.countStarts.push(countStart + i * countBeat);
+    practice.countScheduled = 0;
+    practice.countShown = 0;
+    practice.countDone = false;
+    practice.nextTime = countStart + countBeat * COUNT_BEATS;
     practice.startTime = practice.nextTime;
     practice.endTime = totalBeats ? practice.startTime + totalBeats * (60 / bpm) : Infinity;
+    const sub = $("#countInSub");
+    if (sub) sub.textContent = memory ? "From memory · trust your fingers" : `First chord · ${chords[0]}`;
   }
 
   function startPractice() {
@@ -1267,7 +1366,7 @@
     practice.pattern = "down";
     beginTransport(prog.chords, store.bpm, store.bars, "free", null, false, 0);
 
-    $("#stageLabel").textContent = `Playing · ${prog.name}`;
+    $("#stageLabel").textContent = "Get ready · Free strum";
     $("#levelProgress").hidden = true;
     setDots(-1);
     updateDial(byId[practice.chords[0]], false);
@@ -1369,12 +1468,10 @@
 
   function startLevelTransport(lv, run) {
     practice.pattern = lv.pattern || "down";
-    beginTransport(lv.chords, lv.bpm, lv.bars, "level", lv, memoryMode, lv.beats, run ? MIC_LEAD : 0);
+    beginTransport(lv.chords, lv.bpm, lv.bars, "level", lv, memoryMode, lv.beats);
     practice.micRun = run || null;
 
-    $("#stageLabel").textContent = run
-      ? `Get ready · Level ${lv.index + 1} · ${BELTS[lv.unitIndex].name} belt`
-      : `Playing · Level ${lv.index + 1} · ${BELTS[lv.unitIndex].name} belt`;
+    $("#stageLabel").textContent = `Get ready · Level ${lv.index + 1} · ${BELTS[lv.unitIndex].name} belt`;
     $("#memoryMode").disabled = true;
     $("#levelProgress").hidden = false;
     updateLevelProgress(0);
@@ -1413,6 +1510,7 @@
     practice.timerId = null;
     practice.micTimerId = null;
     practice.rafId = null;
+    hideCountIn();
 
     if (wasMode === "level" && lv) {
       if (wallSeconds >= 4) recordPractice(wallSeconds);

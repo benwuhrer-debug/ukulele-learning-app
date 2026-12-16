@@ -56,6 +56,18 @@
   display: none !important;
 }
 
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
 html {
   scroll-behavior: smooth;
 }
@@ -1389,6 +1401,110 @@ input[type="range"]::-moz-range-thumb {
   font-size: 0.84rem;
   font-weight: 700;
   color: var(--ink-faint);
+}
+
+/* 3, 2, 1 count-in: a centred veil over the page after Start is pressed,
+   so the numbers are visible wherever the learner happened to scroll. */
+
+.count-in {
+  position: fixed;
+  inset: 0;
+  z-index: 55;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(43, 23, 36, 0.36);
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
+  animation: countVeil 0.22s ease-out;
+}
+
+@keyframes countVeil {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.count-in-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  width: min(296px, 80vw);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 36%, #fffaf3 0%, var(--paper) 72%);
+  box-shadow: 0 38px 80px -32px rgba(24, 10, 20, 0.7), inset 0 2px 12px rgba(70, 37, 63, 0.06);
+  animation: countCardIn 0.3s var(--ease);
+}
+
+@keyframes countCardIn {
+  0% { transform: scale(0.82); opacity: 0; }
+  100% { transform: scale(1); opacity: 1; }
+}
+
+.count-in-ring {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+  pointer-events: none;
+}
+
+.count-in-track,
+.count-in-fill {
+  fill: none;
+  stroke-width: 5;
+}
+
+.count-in-track {
+  stroke: rgba(70, 37, 63, 0.1);
+}
+
+.count-in-fill {
+  stroke: var(--coral);
+  stroke-linecap: round;
+  stroke-dasharray: 590.62;
+  stroke-dashoffset: 590.62;
+}
+
+.count-in-kicker {
+  position: relative;
+  font-size: 0.78rem;
+  font-weight: 800;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+}
+
+.count-in-num {
+  position: relative;
+  font-family: var(--display);
+  font-weight: 600;
+  font-size: clamp(7rem, 24vw, 9.6rem);
+  line-height: 0.92;
+  color: var(--coral-deep);
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 16px 34px rgba(200, 81, 58, 0.24);
+}
+
+.count-in-num.is-pop {
+  animation: countPop 0.42s var(--ease);
+}
+
+@keyframes countPop {
+  0% { transform: scale(1.34); opacity: 0.2; }
+  100% { transform: scale(1); opacity: 1; }
+}
+
+.count-in-sub {
+  position: relative;
+  margin-top: 8px;
+  font-size: 0.9rem;
+  font-weight: 800;
+  color: var(--plum);
 }
 
 .stage.is-playing .dial {

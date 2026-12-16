@@ -328,6 +328,19 @@
   <span>Made for slow evenings and four strings</span>
 </footer>
 
+<div class="count-in" id="countIn" hidden aria-hidden="true">
+  <div class="count-in-card">
+    <svg class="count-in-ring" viewBox="0 0 200 200" aria-hidden="true">
+      <circle class="count-in-track" cx="100" cy="100" r="94"></circle>
+      <circle class="count-in-fill" id="countInRing" cx="100" cy="100" r="94"></circle>
+    </svg>
+    <span class="count-in-kicker">Get ready</span>
+    <span class="count-in-num" id="countInNum">3</span>
+    <span class="count-in-sub" id="countInSub">First chord · C</span>
+  </div>
+</div>
+<span class="sr-only" id="countLive" role="status" aria-live="assertive" aria-atomic="true"></span>
+
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <div class="level-result" id="levelResult" hidden><!-- result card filled by JS --></div>
