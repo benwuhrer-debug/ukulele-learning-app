@@ -1,0 +1,4 @@
+# Private songbook: chart songs the learner keeps only on their own computer.
+# The app loads this file when it sits next to index.html, but git never
+# tracks it, so it is never pushed to GitHub or published on the site.
+songs-local.js

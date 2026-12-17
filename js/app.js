@@ -9,6 +9,13 @@
 
   const { CHORDS, PROGRESSIONS, SONGS, TUNING, BELTS, LEVELS, LEVELS_PER_BELT, STRUM_PATTERNS, STRING_NAMES, OPEN_NOTES, NOTE_SCALE, FINGER_NAMES, audio } = UKC;
   const byId = Object.fromEntries(CHORDS.map((c) => [c.id, c]));
+
+  // Private songs come from the optional, git-ignored songs-local.js next to
+  // index.html. They stay on this computer; the public site has none of them.
+  const LOCAL_SONGS = (Array.isArray(UKC.LOCAL_SONGS) ? UKC.LOCAL_SONGS : [])
+    .filter((song) => song && song.id && song.title && Array.isArray(song.lines))
+    .map((song) => Object.assign({}, song, { collection: "mine" }));
+  const ALL_SONGS = LOCAL_SONGS.concat(SONGS);
   const STORAGE_KEY = "ukc-for-boob-v1";
   const $ = (sel, root) => (root || document).querySelector(sel);
   const $$ = (sel, root) => Array.from((root || document).querySelectorAll(sel));
@@ -1742,56 +1749,88 @@
 
   /* ------------------------------------------------------------------ SONGS view */
 
-  function songChords(song) {
+  // Every chord name written in a sheet, in order of first appearance.
+  function songChordNames(song) {
     const found = [];
     song.lines.forEach((line) => {
       const re = /\[([^\]]+)\]/g;
       let m;
       while ((m = re.exec(line))) {
-        if (byId[m[1]] && !found.includes(m[1])) found.push(m[1]);
+        const name = m[1].trim();
+        if (name && !found.includes(name)) found.push(name);
       }
     });
     return found;
   }
 
-  let songFilter = "all"; // "all", "classic" or "modern"
+  // Chords the app has a diagram and a sound for; these are the ones it can loop.
+  function songChords(song) {
+    return songChordNames(song).filter((name) => !!byId[name]);
+  }
+
+  // Chords that appear in a sheet but are outside the 15-chord library.
+  function songExtraChords(song) {
+    return songChordNames(song).filter((name) => !byId[name]);
+  }
+
+  let songFilter = "all"; // "all", "mine", "classic" or "modern"
   const SONG_HINTS = {
-    all: "Classics you already know, plus modern originals written for this app in pop, island, indie and country styles.",
+    all: LOCAL_SONGS.length
+      ? "Your private songs first, then classics and modern originals. Private songs never leave this computer."
+      : "Classics you already know, plus modern originals written for this app in pop, island, indie and country styles.",
+    mine: "Your private songbook from songs-local.js. It lives only on this computer and is never uploaded to the public site.",
     classic: "Public-domain favourites and traditional tunes you can sing straight away.",
     modern: "Originals written for this app: fresh lyrics and modern pop chord loops you won't find anywhere else."
   };
 
   function songCollection(song) {
+    if (song.collection === "mine") return "mine";
     return song.collection === "modern" ? "modern" : "classic";
   }
 
   function songOriginLabel(song) {
-    return songCollection(song) === "modern" ? `Original · ${song.style}` : song.origin;
+    const kind = songCollection(song);
+    let label = kind === "modern" ? `Original · ${song.style || "Modern pop"}` : (song.origin || "Traditional");
+    if (song.capo) label += ` · Capo ${song.capo}`;
+    return label;
+  }
+
+  function songCardChords(song) {
+    const known = songChords(song);
+    const extras = songExtraChords(song);
+    if (!known.length) {
+      return extras.map((c) => `<i class="is-extra" title="${escapeHtml(c)} is not in the chord library yet">${escapeHtml(c)}</i>`).join("");
+    }
+    return known.map((c) => `<i>${c}</i>`).join("")
+      + (extras.length ? `<i class="is-extra" title="${extras.length} more chord${extras.length === 1 ? "" : "s"} in the sheet, outside the chord library">+${extras.length}</i>` : "");
   }
 
   function renderSongs() {
     const grid = $("#songGrid");
-    const counts = { all: SONGS.length, classic: 0, modern: 0 };
-    SONGS.forEach((song) => { counts[songCollection(song)] += 1; });
+    const counts = { all: ALL_SONGS.length, mine: 0, classic: 0, modern: 0 };
+    ALL_SONGS.forEach((song) => { counts[songCollection(song)] += 1; });
+    const mineBtn = $('#songFilters [data-sfilter="mine"]');
+    if (mineBtn) mineBtn.hidden = counts.mine === 0;
+    if (songFilter === "mine" && counts.mine === 0) songFilter = "all";
     $$("#songFilters [data-sfilter]").forEach((btn) => btn.classList.toggle("is-active", btn.dataset.sfilter === songFilter));
-    $$("#songFilters [data-scount]").forEach((el) => { el.textContent = counts[el.dataset.scount]; });
+    $$("#songFilters [data-scount]").forEach((el) => { el.textContent = counts[el.dataset.scount] || 0; });
     const hint = $("#songHint");
     if (hint) hint.textContent = SONG_HINTS[songFilter] || "";
-    const list = SONGS.filter((song) => songFilter === "all" || songCollection(song) === songFilter);
+    const list = ALL_SONGS.filter((song) => songFilter === "all" || songCollection(song) === songFilter);
     if (!list.length) {
       grid.innerHTML = `<div class="library-empty">No songs in this set yet. Try another filter.</div>`;
       return;
     }
     grid.innerHTML = list.map((song, i) => {
-      const chords = songChords(song);
+      const diff = song.difficulty === "Medium" ? " medium" : (song.difficulty === "Hard" || song.difficulty === "Expert") ? " hard" : "";
       return `
-        <button class="song-card" type="button" data-song="${song.id}" style="animation-delay:${Math.min(i * 45, 360)}ms">
+        <button class="song-card" type="button" data-song="${escapeHtml(song.id)}" style="animation-delay:${Math.min(i * 45, 360)}ms">
           <span class="song-card-top">
-            <span class="song-diff${song.difficulty === "Medium" ? " medium" : ""}">${song.difficulty}</span>
+            <span class="song-diff${diff}">${escapeHtml(song.difficulty || "Easy")}</span>
             <span class="song-origin">${escapeHtml(songOriginLabel(song))}</span>
           </span>
           <span class="song-title">${escapeHtml(song.title)}</span>
-          <span class="song-chords">${chords.map((c) => `<i>${c}</i>`).join("")}</span>
+          <span class="song-chords">${songCardChords(song)}</span>
           <span class="song-open">Open the song sheet
             <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h11m0 0-4.3-4.3M15 10l-4.3 4.3" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
           </span>
@@ -1799,39 +1838,54 @@
     }).join("");
   }
 
+  // One lyric line as words. Each [Chord] sits above the text that follows it,
+  // even in the middle of a word ("be[F]long" -> F over "long"), and a chord at
+  // the end of a line gets its own little spacer so it is still shown.
   function renderSongLine(line) {
     if (!line.trim()) return `<p class="sheet-line is-break" aria-hidden="true">&nbsp;</p>`;
-    const parts = line.split(/\[([^\]]+)\]/);
-    let html = "";
-    let pendingChord = "";
-    for (let i = 0; i < parts.length; i++) {
-      if (i % 2 === 0) {
-        const text = parts[i].trim();
-        if (!text) continue;
-        text.split(/\s+/).forEach((word, wi) => {
-          const chord = wi === 0 ? pendingChord : "";
-          html += `<span class="chunk"><span class="chord">${escapeHtml(chord)}</span><span class="word">${escapeHtml(word)}</span></span>`;
-        });
-        pendingChord = "";
-      } else {
-        pendingChord = parts[i];
-      }
-    }
+    const html = line.trim().split(/\s+/).map((word) => {
+      const pieces = [];
+      let pending = "";
+      let text = "";
+      word.split(/(\[[^\]]+\])/).forEach((part) => {
+        if (!part) return;
+        if (part[0] === "[" && part[part.length - 1] === "]") {
+          if (text) { pieces.push({ chord: pending, text: text }); pending = ""; text = ""; }
+          if (pending) pieces.push({ chord: pending, text: "\u00a0" });
+          pending = part.slice(1, -1).trim();
+        } else {
+          text += part;
+        }
+      });
+      if (text) pieces.push({ chord: pending, text: text });
+      else if (pending) pieces.push({ chord: pending, text: "\u00a0" });
+      return `<span class="wgroup">${pieces.map((p) => `<span class="chunk"><span class="chord">${escapeHtml(p.chord)}</span><span class="word">${escapeHtml(p.text)}</span></span>`).join("")}</span>`;
+    }).join("");
     return `<p class="sheet-line">${html}</p>`;
   }
 
   function openSong(id) {
-    const song = SONGS.find((s) => s.id === id);
+    const song = ALL_SONGS.find((s) => s.id === id);
     if (!song) return;
-    const chords = songChords(song);
+    const known = songChords(song);
+    const extra = songExtraChords(song);
+    const allNames = songChordNames(song);
     const sheet = $("#songSheet");
+    const metaBits = [song.origin || "Traditional"];
+    if (song.style) metaBits.push(song.style);
+    if (song.capo) metaBits.push(`Capo ${song.capo}`);
+    metaBits.push(song.difficulty || "Easy");
+    metaBits.push(`${allNames.length} chord${allNames.length === 1 ? "" : "s"}`);
+    const chipsHint = known.length && extra.length
+      ? "Dashed chords are not in the chord library yet"
+      : known.length ? "Tap a chord to hear it" : "Chords outside the chord library";
     sheet.innerHTML = `
       <div class="sheet-bar">
         <button class="back-btn" type="button" data-close-song>
           <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M16 10H5m0 0 4.3-4.3M5 10l4.3 4.3" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
           All songs
         </button>
-        <button class="btn btn-primary sheet-practice" type="button" data-practice-song="${song.id}">
+        <button class="btn btn-primary sheet-practice" type="button" data-practice-song="${escapeHtml(song.id)}">
           <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6.5 4.2 15 10l-8.5 5.8z" fill="currentColor"/></svg>
           Practise these chords
         </button>
@@ -1840,11 +1894,12 @@
         <header class="sheet-head">
           <div>
             <h2 class="sheet-title">${escapeHtml(song.title)}</h2>
-            <p class="sheet-meta">${escapeHtml(song.origin)}${song.style ? ` · ${escapeHtml(song.style)}` : ""} · ${song.difficulty} · ${chords.length} chord${chords.length === 1 ? "" : "s"}</p>
+            <p class="sheet-meta">${metaBits.map((bit) => escapeHtml(bit)).join(" · ")}</p>
           </div>
           <div class="sheet-chips" aria-label="Chords used in this song">
-            ${chords.map((c) => `<button class="sheet-chip" type="button" data-hear-chord="${c}" title="Hear ${c}"><span aria-hidden="true">${chordSVG(byId[c], { labels: false })}</span>${c}</button>`).join("")}
-            <span class="sheet-chip-hint">Tap a chord to hear it</span>
+            ${known.map((c) => `<button class="sheet-chip" type="button" data-hear-chord="${c}" title="Hear ${c}"><span aria-hidden="true">${chordSVG(byId[c], { labels: false })}</span>${c}</button>`).join("")}
+            ${extra.map((c) => `<span class="sheet-chip is-extra" title="${escapeHtml(c)} is not in the chord library yet">${escapeHtml(c)}</span>`).join("")}
+            <span class="sheet-chip-hint">${chipsHint}</span>
           </div>
         </header>
         <div class="sheet-body">
@@ -2191,11 +2246,14 @@
       }
       const practiseBtn = event.target.closest("[data-practice-song]");
       if (practiseBtn) {
-        const song = SONGS.find((s) => s.id === practiseBtn.dataset.practiceSong);
+        const song = ALL_SONGS.find((s) => s.id === practiseBtn.dataset.practiceSong);
         if (!song) return;
         const chords = songChords(song).slice(0, 8);
+        const extra = songExtraChords(song);
         if (chords.length < 2) {
-          toast("This one needs at least two chords to loop");
+          toast(extra.length
+            ? `This sheet has only ${chords.length ? `one chord (${chords[0]})` : "no chords"} the app can play. Not in the chord library yet: ${extra.join(", ")}.`
+            : "This one needs at least two chords to loop");
           return;
         }
         store.custom = chords;
@@ -2204,7 +2262,7 @@
         saveStore();
         go("practice");
         applyPracticeTab();
-        toast(`"${song.title}" chords loaded in Free strum. Hit start when ready.`);
+        toast(`"${song.title}" chords loaded in Free strum.${extra.length ? ` Not in the chord library yet: ${extra.join(", ")}.` : " Hit start when ready."}`);
       }
     });
 
@@ -2241,7 +2299,7 @@
     const fromHash = (location.hash || "").replace("#", "");
     if (fromHash.startsWith("song=")) {
       const songId = fromHash.slice(5);
-      if (SONGS.some((s) => s.id === songId)) {
+      if (ALL_SONGS.some((s) => s.id === songId)) {
         go("songs");
         openSong(songId);
       }

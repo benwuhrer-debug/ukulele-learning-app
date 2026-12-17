@@ -2950,6 +2950,11 @@ input[type="range"]::-moz-range-thumb {
   color: #99611b;
 }
 
+.song-diff.hard {
+  background: var(--coral-soft);
+  color: var(--coral-deep);
+}
+
 .song-origin {
   font-size: 0.78rem;
   font-weight: 700;
@@ -2981,6 +2986,18 @@ input[type="range"]::-moz-range-thumb {
   background: var(--paper-soft);
   border: 1px solid var(--line);
   color: var(--plum);
+}
+
+/* A "+2" pill when a sheet also uses chords outside the 15-chord library */
+.song-chords i.is-extra {
+  font-family: var(--sans);
+  font-weight: 800;
+  font-size: 0.76rem;
+  padding: 4px 9px;
+  border-style: dashed;
+  border-color: var(--line-strong);
+  background: transparent;
+  color: var(--ink-soft);
 }
 
 .song-open {
@@ -3121,6 +3138,24 @@ input[type="range"]::-moz-range-thumb {
   margin-left: 4px;
 }
 
+/* A chord written in a sheet that the 15-chord library does not cover yet */
+.sheet-chip.is-extra {
+  border-style: dashed;
+  border-color: var(--line-strong);
+  background: transparent;
+  font-family: var(--sans);
+  font-weight: 800;
+  font-size: 0.84rem;
+  color: var(--ink-soft);
+  padding: 6px 12px;
+}
+
+.sheet-chip.is-extra:hover {
+  transform: none;
+  border-color: var(--line-strong);
+  box-shadow: none;
+}
+
 .sheet-body {
   padding-top: 18px;
 }
@@ -3130,6 +3165,17 @@ input[type="range"]::-moz-range-thumb {
   line-height: 1.5;
 }
 
+/* One word on a sheet line. A word split by a chord ("be[F]long") holds two
+   pieces that sit right next to each other with no gap. */
+.wgroup {
+  display: inline-block;
+  vertical-align: top;
+  margin-right: 0.32em;
+  font-size: 1.08rem;
+  font-weight: 600;
+  color: var(--ink);
+}
+
 .chunk {
   display: inline-block;
   vertical-align: top;
@@ -3137,6 +3183,10 @@ input[type="range"]::-moz-range-thumb {
   font-size: 1.08rem;
   font-weight: 600;
   color: var(--ink);
+}
+
+.wgroup .chunk {
+  margin-right: 0;
 }
 
 .chunk .chord {
@@ -3565,8 +3615,8 @@ input[type="range"]::-moz-range-thumb {
   .chord-card-type { font-size: 0.68rem; }
 
   .song-toolbar { align-items: flex-start; }
-  .song-filters { width: 100%; }
-  .song-filters .filter { flex: 1; padding: 7px 10px; }
+  .song-filters { width: 100%; flex-wrap: wrap; overflow-x: visible; border-radius: 22px; }
+  .song-filters .filter { flex: 1 1 auto; padding: 7px 10px; }
   .song-hint { flex-basis: 100%; text-align: left; }
 
   .song-grid { grid-template-columns: 1fr; }

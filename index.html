@@ -297,6 +297,7 @@
     <div class="song-toolbar" id="songToolbar">
       <div class="filters song-filters" id="songFilters" role="group" aria-label="Filter songs">
         <button class="filter is-active" type="button" data-sfilter="all">All <span class="filter-count" data-scount="all"></span></button>
+        <button class="filter" type="button" data-sfilter="mine" hidden>My songs <span class="filter-count" data-scount="mine"></span></button>
         <button class="filter" type="button" data-sfilter="classic">Classics <span class="filter-count" data-scount="classic"></span></button>
         <button class="filter" type="button" data-sfilter="modern">Modern originals <span class="filter-count" data-scount="modern"></span></button>
       </div>
@@ -355,6 +356,9 @@
 <div class="level-result" id="levelResult" hidden><!-- result card filled by JS --></div>
 
 <script src="js/data.js"></script>
+<!-- Optional private songbook. songs-local.js is git-ignored and never uploaded;
+     when it is absent (as on the public site) the page simply skips it. -->
+<script src="songs-local.js" onerror="this.remove()"></script>
 <script src="js/audio.js"></script>
 <script src="js/app.js"></script>
 </body>
