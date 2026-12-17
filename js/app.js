@@ -25,6 +25,22 @@
 
   const LAYOUT = 2; // belt path layout: 8 varied levels per belt (layout 1 had 15)
 
+  /* ---- UKE Points and the three belt runs ---- */
+  // 0 = the normal belt path (White to Black), 1 = Very Hard (restarted from
+  // White after the normal Black belt), 2 = Master Hard (restarted from White
+  // after the Very Hard Black belt). Each run keeps its own stars: normal
+  // levels use "unit-level" keys, Very Hard "vh:unit-level", Master Hard
+  // "mh:unit-level", so restarting never wipes what came before.
+  const TIERS = [
+    { id: "normal", name: "Belt path", keyPrefix: "" },
+    { id: "veryHard", name: "Very Hard", keyPrefix: "vh:" },
+    { id: "masterHard", name: "Master Hard", keyPrefix: "mh:" }
+  ];
+  const MAX_UKE_POINTS = 15;
+  const VERY_HARD_POINT = 1;      // passing the normal Black belt
+  const MASTER_HARD_POINT = 15;   // passing the Very Hard Black belt
+  const STAR_KEY_RE = /^(?:(?:vh|mh):)?\d+-\d+$/;
+
   /* ---- daily quests & Belt EXP ---- */
 
   const BELT_EXP_MAX = 100;        // Belt EXP needed to max a belt's quest meter
@@ -80,9 +96,12 @@
     custom: ["C", "G", "Am", "F"],
     practiceTab: "belts",   // "belts" or "free"
     advanced: false,        // Advanced access: every belt and level is open for practice
-    easy: false,            // Easy mode (Advanced panel only): every belt open, every level short, slow and lenient
+    easy: false,            // Easy mode (Advanced panel only): every belt open, every level short, slow, Am C G F and lenient
     focusBelt: null,        // belt picked in Advanced access or Easy mode (0..19), or null for the first unearned one
-    stars: {},              // level key ("unit-level", zero based) -> best stars 0-3
+    tier: 0,                // current belt run: 0 normal, 1 Very Hard, 2 Master Hard
+    ukePoints: 0,           // UKE Points: 0 at the start, 1 after the normal Black belt, 15 after the Very Hard Black belt
+    pathComplete: false,    // true once the Master Hard Black belt is finished
+    stars: {},              // level key ("unit-level" or "vh:" / "mh:" + "unit-level") -> best stars 0-3
     micCheck: false,        // next belt-path level listens to the microphone instead of trusting
     verified: {},           // level keys finished with the mic check passed
     beltExp: {},            // belt index -> Belt EXP earned from daily quests (0..100)
@@ -168,7 +187,7 @@
     const clean = {};
     if (!raw || typeof raw !== "object") return clean;
     Object.keys(raw).forEach((key) => {
-      if (/^\d+-\d+$/.test(key)) {
+      if (STAR_KEY_RE.test(key)) {
         const value = Math.max(0, Math.min(3, Math.floor(Number(raw[key]) || 0)));
         if (value > 0) clean[key] = value;
       }
@@ -180,7 +199,7 @@
     const clean = {};
     if (!raw || typeof raw !== "object") return clean;
     Object.keys(raw).forEach((key) => {
-      if (/^\d+-\d+$/.test(key) && raw[key]) clean[key] = true;
+      if (STAR_KEY_RE.test(key) && raw[key]) clean[key] = true;
     });
     return clean;
   }
@@ -232,6 +251,25 @@
           }
         });
       }
+      // Belt runs and UKE Points. A save from before UKE Points that already
+      // has all twenty normal belts earned has passed the Black belt, so it
+      // wakes up at Very Hard with 1 UKE Point.
+      let tier = parsed.tier === 1 || parsed.tier === 2 ? parsed.tier : 0;
+      let pathComplete = parsed.pathComplete === true;
+      let ukePoints = Math.max(0, Math.min(MAX_UKE_POINTS, Math.floor(Number(parsed.ukePoints) || 0)));
+      if (!tier && !pathComplete) {
+        const need = parsed.easy === true ? 1 : 2;
+        let allNormal = true;
+        for (let u = 0; u < BELTS.length && allNormal; u++) {
+          for (let i = 0; i < LEVELS_PER_BELT; i++) {
+            if ((stars[`${u}-${i}`] || 0) < need) { allNormal = false; break; }
+          }
+        }
+        if (allNormal) { tier = 1; ukePoints = Math.max(ukePoints, VERY_HARD_POINT); }
+      }
+      if (pathComplete) tier = 2;
+      if (tier >= 1 && !pathComplete) ukePoints = Math.max(ukePoints, VERY_HARD_POINT);
+      if (tier === 2) ukePoints = Math.max(ukePoints, MASTER_HARD_POINT);
       return {
         ...defaults,
         ...parsed,
@@ -242,6 +280,9 @@
         advanced: parsed.advanced === true,
         easy: parsed.easy === true,
         focusBelt: Number.isInteger(parsed.focusBelt) && parsed.focusBelt >= 0 && parsed.focusBelt < BELTS.length ? parsed.focusBelt : null,
+        tier: tier,
+        ukePoints: ukePoints,
+        pathComplete: pathComplete,
         stars: stars,
         micCheck: parsed.micCheck === true,
         verified: verified,
@@ -927,10 +968,122 @@
 
   function levelBest(key) { return store.stars[key] || 0; }
 
+  /* ---- belt runs: Belt path, Very Hard and Master Hard ---- */
+
+  function currentTier() {
+    return store.tier === 1 ? 1 : store.tier === 2 ? 2 : 0;
+  }
+
+  function tierInfo(tier) {
+    return TIERS[tier === undefined ? currentTier() : tier];
+  }
+
+  function keyTier(key) {
+    return key.startsWith("vh:") ? 1 : key.startsWith("mh:") ? 2 : 0;
+  }
+
+  // How each harder run bends a level:
+  // - chords: the level keeps its own chords, then borrows more from the
+  //   belt's full chord set (Very Hard uses at least 4, Master Hard at least 6)
+  // - bars: at least 2 bars per chord, so every chord rings longer (belt tests
+  //   keep their one-bar changes)
+  // - rounds: one extra pass through the loop where the beat budget allows;
+  //   belt tests always get one extra round
+  // - tempo: a fifth faster in Very Hard, about two fifths faster in Master Hard
+  const HARD_RUNS = {
+    1: { speed: 1.2, minChords: 4, minBars: 2, extraRounds: 1, beatBudget: 128 },
+    2: { speed: 1.42, minChords: 6, minBars: 2, extraRounds: 1, beatBudget: 140 }
+  };
+
+  function buildTierLevels(tier) {
+    const rule = HARD_RUNS[tier];
+    const prefix = TIERS[tier].keyPrefix;
+    const list = [];
+    BELTS.forEach((belt, unitIndex) => {
+      const vocab = belt.plan[LEVELS_PER_BELT - 1].chords;
+      for (let i = 0; i < LEVELS_PER_BELT; i++) {
+        const base = LEVELS[unitIndex * LEVELS_PER_BELT + i];
+        const chords = base.chords.slice();
+        const want = Math.min(vocab.length, Math.max(rule.minChords, chords.length));
+        vocab.forEach((id) => { if (chords.length < want && !chords.includes(id)) chords.push(id); });
+        const bars = base.isTest ? base.bars : Math.max(base.bars, rule.minBars);
+        let rounds = base.rounds;
+        if (base.isTest) {
+          rounds = base.rounds + 1;
+        } else {
+          for (let k = 0; k < rule.extraRounds; k++) {
+            if (chords.length * bars * (rounds + 1) * 4 > rule.beatBudget) break;
+            rounds += 1;
+          }
+        }
+        const bpm = Math.max(60, Math.min(184, Math.round((base.bpm * rule.speed) / 2) * 2));
+        const pattern = tier === 2 && !base.isTest && base.pattern === "down" ? "beats" : base.pattern;
+        const beats = rounds * chords.length * bars * 4;
+        list.push(Object.assign({}, base, {
+          key: `${prefix}${base.key}`,
+          tier: tier,
+          chords: chords,
+          bpm: bpm,
+          bars: bars,
+          rounds: rounds,
+          pattern: pattern,
+          beats: beats,
+          seconds: Math.round((beats * 60) / bpm)
+        }));
+      }
+    });
+    return list;
+  }
+
+  const TIER_LEVELS = [LEVELS, buildTierLevels(1), buildTierLevels(2)];
+
+  function tierLevels(tier) {
+    return TIER_LEVELS[tier === undefined ? currentTier() : tier];
+  }
+
+  // Finishing a Black belt at the end of a run moves the belt path on:
+  // normal Black -> UKE Point 1 and Very Hard from White belt; Very Hard Black
+  // -> UKE Point 15 and Master Hard from White belt; Master Hard Black -> the
+  // belt path is complete. Returns a small summary for the result card, or null.
+  function advanceAfterBlack(lv) {
+    if (!lv || lv.unitIndex !== BELTS.length - 1) return null;
+    const tier = currentTier();
+    if (tier === 0) {
+      store.tier = 1;
+      store.ukePoints = Math.max(store.ukePoints || 0, VERY_HARD_POINT);
+      store.focusBelt = null;
+      return {
+        kind: "veryHard", points: VERY_HARD_POINT,
+        kicker: "UKE Point 1 earned", title: "Very Hard begins",
+        sub: "Black belt earned. The belt path restarts at White belt, and this time every level is Very Hard."
+      };
+    }
+    if (tier === 1) {
+      store.tier = 2;
+      store.ukePoints = MASTER_HARD_POINT;
+      store.focusBelt = null;
+      return {
+        kind: "masterHard", points: MASTER_HARD_POINT,
+        kicker: "UKE Point 15 reached", title: "Master Hard begins",
+        sub: "Very Hard Black belt finished. The belt path restarts at White belt for the final run: Master Hard."
+      };
+    }
+    if (!store.pathComplete) {
+      store.pathComplete = true;
+      return {
+        kind: "complete", points: MASTER_HARD_POINT,
+        kicker: "Belt path complete", title: "Master Hard Black belt finished",
+        sub: "Every belt in every run is yours, from White to Black three times over. Extraordinary."
+      };
+    }
+    return null;
+  }
+
   /* ---- Easy mode (switched on only from the Advanced panel) ---- */
 
   const EASY_TEMPO = 0.75;     // Easy mode plays every level a quarter slower
   const EASY_MIN_BPM = 40;
+  const EASY_CHORDS = ["Am", "C", "G", "F"]; // the four friendly chords every Easy level uses
 
   // Advanced access or Easy mode: every belt and level is open, and the belt
   // picked in the belt path is the one you are working on.
@@ -943,14 +1096,22 @@
     return store.easy ? 1 : 2;
   }
 
+  // The chords an Easy level plays: the first two, three or four of
+  // Am, C, G and F, never more than the level had before. On Black belt that
+  // means Am, C, G and F from the first level to the last, belt test included.
+  function easyChordsFor(lv) {
+    const count = Math.max(2, Math.min(EASY_CHORDS.length, lv.chords.length));
+    return EASY_CHORDS.slice(0, count);
+  }
+
   // Easy mode turns every level into one short, slower round: one bar per
-  // chord, one pass through the chords, and belt tests are trimmed to their
-  // first four chords. The key and level stay the same, so stars, quests and
+  // chord, one pass through Am, C, G and F, and the belt test trimmed to those
+  // same four chords. The key and level stay the same, so stars, quests and
   // Belt EXP still land on the right level.
   function levelForRun(lv) {
     if (!lv || !store.easy) return lv;
     const bpm = Math.max(EASY_MIN_BPM, Math.round((lv.bpm * EASY_TEMPO) / 2) * 2);
-    const chords = lv.isTest ? lv.chords.slice(0, 4) : lv.chords;
+    const chords = easyChordsFor(lv);
     const bars = 1;
     const rounds = 1;
     const beats = rounds * chords.length * bars * 4;
@@ -960,13 +1121,14 @@
   function masteredCount() {
     const need = masteryNeed();
     let n = 0;
-    LEVELS.forEach((lv) => { if (levelBest(lv.key) >= need) n += 1; });
+    tierLevels().forEach((lv) => { if (levelBest(lv.key) >= need) n += 1; });
     return n;
   }
 
-  // A belt is earned when all 8 of its levels have 2 stars or more. In normal
-  // play that is always a tidy run from White upwards; with Advanced access a
-  // player can earn belts out of order, so every belt is counted on its own.
+  // A belt is earned when all 8 of its levels in the current run have 2 stars
+  // or more. In normal play that is always a tidy run from White upwards; with
+  // Advanced access a player can earn belts out of order, so every belt is
+  // counted on its own.
   function beltEarned(unit) {
     return unitMastered(unit) >= LEVELS_PER_BELT;
   }
@@ -977,13 +1139,13 @@
     return n;
   }
 
-  // The highest belt earned so far (the one shown in the top bar), or -1.
+  // The highest belt earned so far in this run (the one shown in the top bar), or -1.
   function highestEarnedUnit() {
     for (let u = BELTS.length - 1; u >= 0; u--) if (beltEarned(u)) return u;
     return -1;
   }
 
-  // The first belt still waiting to be earned (Black once all 20 are done).
+  // The first belt still waiting to be earned in this run (Black once all 20 are done).
   function activeUnitIndex() {
     for (let u = 0; u < BELTS.length; u++) if (!beltEarned(u)) return u;
     return BELTS.length - 1;
@@ -991,14 +1153,14 @@
 
   // The belt the learner is working on: the one they picked in the belt path
   // while Advanced access or Easy mode is on, otherwise the first belt not
-  // yet earned.
+  // yet earned in the current run.
   function workingUnitIndex() {
     if (openAccess() && viewUnit >= 0 && viewUnit < BELTS.length) return viewUnit;
     return activeUnitIndex();
   }
 
   function unitLevels(u) {
-    return LEVELS.slice(u * LEVELS_PER_BELT, (u + 1) * LEVELS_PER_BELT);
+    return tierLevels().slice(u * LEVELS_PER_BELT, (u + 1) * LEVELS_PER_BELT);
   }
 
   function unitMastered(u) {
@@ -1013,7 +1175,8 @@
     if (lv.unitIndex > active) return false;
     if (beltsEarned() >= BELTS.length) return true;
     if (lv.index === 0) return true;
-    const previous = LEVELS[lv.unitIndex * LEVELS_PER_BELT + lv.index - 1];
+    const list = tierLevels();
+    const previous = list[lv.unitIndex * LEVELS_PER_BELT + lv.index - 1];
     return levelBest(previous.key) >= masteryNeed();
   }
 
@@ -1038,11 +1201,12 @@
   }
 
   function activeLevel() {
+    const list = tierLevels();
     if (selectedLevelKey) {
-      const found = LEVELS.find((lv) => lv.key === selectedLevelKey);
+      const found = list.find((lv) => lv.key === selectedLevelKey);
       if (found) return found;
     }
-    return LEVELS.find((lv) => lv.key === defaultLevelForUnit(viewUnit)) || LEVELS[0];
+    return list.find((lv) => lv.key === defaultLevelForUnit(viewUnit)) || list[0];
   }
 
   function starRow(count, extraClass) {
@@ -1276,9 +1440,12 @@
     text.textContent = top >= 0 ? `${belt.name} belt` : `Next: ${belt.name}`;
     const holder = $("#miniBelt");
     if (holder) {
-      const label = top >= 0
+      const tier = currentTier();
+      const runName = tier > 0 ? `${tierInfo(tier).name} run. ` : "";
+      const points = ` UKE Points: ${store.ukePoints || 0}.`;
+      const label = runName + (top >= 0
         ? (earned >= BELTS.length ? `Your belt: ${belt.name}. All twenty belts earned.` : `Your belt: ${belt.name}. ${BELTS.length - earned} still to collect.`)
-        : `Next belt: ${belt.name}.`;
+        : `Next belt: ${belt.name}.`) + points;
       holder.title = label;
       holder.setAttribute("aria-label", label);
     }
@@ -1289,6 +1456,8 @@
     const next = $("#beltNext");
     if (!track || !next) return;
 
+    const tier = currentTier();
+    const info = tierInfo(tier);
     const earned = beltsEarned();
     const active = activeUnitIndex();
     const done = earned >= BELTS.length;
@@ -1306,26 +1475,43 @@
 
     let kicker, title, sub;
     if (done) {
-      kicker = "Every belt earned";
-      title = "Twenty belts. One very good ukulele player.";
-      sub = "Nothing left to prove. Keep playing for the joy of it.";
+      kicker = "Belt path complete";
+      title = "Master Hard Black belt. You did it.";
+      sub = "Every belt in every run is yours. Keep playing for the joy of it.";
     } else if (advanced) {
-      kicker = focusEarned ? "Your belt collection" : store.easy ? "Easy mode" : "Advanced access";
+      const baseKick = focusEarned ? "Your belt collection" : store.easy ? "Easy mode" : "Advanced access";
+      kicker = tier > 0 ? `${baseKick} · ${info.name}` : baseKick;
       title = focusEarned ? `${target.name} belt earned` : `${target.name} belt is waiting`;
       sub = focusEarned
         ? `${LEVELS_PER_BELT} of ${LEVELS_PER_BELT} levels mastered in this belt`
         : `${masteredHere} of ${LEVELS_PER_BELT} levels towards ${target.name} belt`;
     } else if (owned) {
-      kicker = "Your belt collection";
+      kicker = tier > 0 ? `${info.name} · your belt collection` : "Your belt collection";
       title = `${owned.name} belt earned`;
       sub = `${masteredHere} of ${LEVELS_PER_BELT} levels towards ${target.name} belt`;
     } else {
-      kicker = "Your first belt";
+      kicker = tier > 0 ? `${info.name} run` : "Your first belt";
       title = `${target.name} belt is waiting`;
       sub = `${masteredHere} of ${LEVELS_PER_BELT} levels towards ${target.name} belt`;
     }
 
+    // UKE Points: 0 at the start, 1 after the normal Black belt, 15 after the
+    // Very Hard Black belt, and the belt path is complete after Master Hard.
+    const points = store.ukePoints || 0;
+    const tierHint = store.pathComplete
+      ? "Belt path complete. Every run, every belt."
+      : tier === 0
+        ? "Pass the Black belt to earn UKE Point 1 and restart on Very Hard."
+        : tier === 1
+          ? "Finish the Very Hard Black belt to reach UKE Point 15 and Master Hard."
+          : "Finish the Master Hard Black belt to complete the belt path.";
+
     next.innerHTML = `
+      <div class="tier-strip">
+        <span class="tier-badge is-${info.id}">${info.name}</span>
+        <span class="uke-chip${points >= MAX_UKE_POINTS ? " is-max" : ""}" title="UKE Points: ${points} of ${MAX_UKE_POINTS}"><span class="uke-chip-star" aria-hidden="true">★</span>UKE Points <b>${points}</b><small>/ ${MAX_UKE_POINTS}</small></span>
+        <span class="tier-hint">${escapeHtml(tierHint)}</span>
+      </div>
       <div class="belt-next-main">
         <span class="belt-swatch belt-swatch-lg" style="--belt:${hero.colour};--belt-ink:${beltInk(hero.colour)}" aria-hidden="true"><span class="belt-knot"></span></span>
         <div class="belt-next-copy">
@@ -1372,6 +1558,8 @@
     const isWorking = u === workingUnitIndex() && !done;
     const unitLocked = !openAccess() && !hasBelt && !isWorking && u > active;
     const need = masteryNeed();
+    const tier = currentTier();
+    const info = tierInfo(tier);
 
     // Belt EXP from daily quests. Maxing the bar earns the belt's golden crest
     // and a Star Polish token; while the belt is already maxed, further quest
@@ -1391,9 +1579,9 @@
       const selected = lv.key === selectedKey;
       const stateClassRow = !unlocked ? " is-locked" : best >= need ? " is-done" : " is-open";
       const run = levelForRun(lv);
-      const pat = patternInfo(lv.pattern);
-      const title = lv.isTest ? "Belt test" : lv.chords.join(" · ");
-      const patNote = lv.pattern !== "down" ? `${pat.label} · ` : "";
+      const pat = patternInfo(run.pattern);
+      const title = lv.isTest ? "Belt test" : run.chords.join(" · ");
+      const patNote = run.pattern !== "down" ? `${pat.label} · ` : "";
       const easyNote = store.easy ? "Easy · " : "";
       const meta = `${easyNote}${patNote}${run.bpm} BPM · ${run.bars} bar${run.bars === 1 ? "" : "s"} each · ${plural(run.rounds, "round")} · about ${formatSeconds(run.seconds)}`;
       const micOk = isVerified(lv.key);
@@ -1423,11 +1611,11 @@
         <div class="unit-head-row">
           <span class="belt-swatch belt-swatch-xl" style="--belt:${belt.colour};--belt-ink:${beltInk(belt.colour)}" aria-hidden="true"><span class="belt-knot"></span></span>
           <div class="unit-head-copy">
-            <p class="unit-kicker">Unit ${u + 1} of ${BELTS.length} <span class="unit-dot">·</span> ${belt.name} belt${store.easy ? ` <span class="easy-pill" title="Easy mode: any star counts, every level is short and slow">Easy</span>` : ""}</p>
+            <p class="unit-kicker">Unit ${u + 1} of ${BELTS.length} <span class="unit-dot">·</span> ${belt.name} belt${tier > 0 ? ` <span class="tier-pill is-${info.id}">${info.name}</span>` : ""}${store.easy ? ` <span class="easy-pill" title="Easy mode: any star counts, every level is short, slow and uses only Am, C, G and F">Easy</span>` : ""}</p>
             <h2 class="unit-title">${escapeHtml(belt.title)}</h2>
           </div>
         </div>
-        <p class="unit-focus">${escapeHtml(belt.focus)}</p>
+        <p class="unit-focus">${store.easy ? "Easy mode: every level uses only the four friendly chords Am, C, G and F, one bar each and one slow round." : escapeHtml(belt.focus)}</p>
         <div class="unit-progress">
           <div class="unit-progress-top">
             <span><strong>${mastered}</strong> of ${LEVELS_PER_BELT} levels mastered</span>
@@ -1444,7 +1632,7 @@
         </div>
       </div>
       <ol class="level-list" aria-label="Levels in unit ${u + 1}, ${escapeHtml(belt.title)}">${rows}</ol>
-      <p class="unit-foot">${unitLocked ? `Locked for now. Earn the ${BELTS[active].name} belt to open this unit.` : done ? "All belts earned. Replay any level to polish your stars." : hasBelt ? "Belt earned. Replay any level to polish your stars, or pick the next belt above." : store.easy ? "Easy mode: any star counts towards this belt, even the 1 star for stopping halfway. Every level is one short, slow round." : openAccess() && !isWorking ? "Open with Advanced access. Finish all 8 levels with two stars or more to earn this belt." : "In progress. Finish a level to unlock the next; two stars or more counts towards this belt."}</p>`;
+      <p class="unit-foot">${unitLocked ? `Locked for now. Earn the ${BELTS[active].name} belt to open this unit.` : store.pathComplete && hasBelt ? "Belt path complete! Every belt in every run is earned. Replay any level to polish your stars." : done ? "All belts earned. Replay any level to polish your stars." : hasBelt ? "Belt earned. Replay any level to polish your stars, or pick the next belt above." : store.easy ? "Easy mode: any star counts towards this belt, even the 1 star for stopping halfway. Every level uses only Am, C, G and F, one short, slow round." : openAccess() && !isWorking ? "Open with Advanced access. Finish all 8 levels with two stars or more to earn this belt." : "In progress. Finish a level to unlock the next; two stars or more counts towards this belt."}</p>`;
   }
 
   /* ---- Advanced: unlock belts, Easy mode, jump to any belt, reset progress ---- */
@@ -1457,7 +1645,7 @@
     btn.classList.toggle("is-on", on);
     btn.classList.toggle("is-easy", easy);
     btn.title = easy
-      ? "Advanced. Easy mode is on: every belt is open and every level is short and slow."
+      ? "Advanced. Easy mode is on: every belt is open and every level is short, slow and uses only Am, C, G and F."
       : on
         ? "Advanced. Advanced access is on: every belt and level is open."
         : "Advanced: unlock future belts, Easy mode, jump to any belt, or reset progress";
@@ -1513,6 +1701,8 @@
     }).join("");
 
     const focusName = escapeHtml(BELTS[focus].name);
+    const tier = currentTier();
+    const runName = tier > 0 ? `${tierInfo(tier).name} run` : "normal belt path";
     const unlockNote = store.advanced
       ? `On. Every belt and level is open to practise. Quests and Belt EXP go to the <strong>${focusName}</strong> belt picked in the belt path.`
       : store.easy
@@ -1525,7 +1715,7 @@
 
     const resetBlock = advancedConfirmReset
       ? `<div class="advanced-confirm" role="alertdialog" aria-label="Confirm reset">
-           <p><strong>Reset all progress for good?</strong> Stars, earned belts, Belt EXP, Bonus Stars, Star Polish, practice minutes, streak and known chords will be wiped. This cannot be undone.</p>
+           <p><strong>Reset all progress for good?</strong> Stars, earned belts, UKE Points, belt runs, Belt EXP, Bonus Stars, Star Polish, practice minutes, streak and known chords will be wiped. This cannot be undone.</p>
            <div class="advanced-confirm-actions">
              <button class="btn btn-primary advanced-danger-btn" type="button" data-advanced-reset-confirm>Yes, reset everything</button>
              <button class="btn btn-ghost" type="button" data-advanced-reset-cancel>Keep my progress</button>
@@ -1559,6 +1749,7 @@
           </label>
           <ul class="advanced-easy-list">
             <li>Every belt and level is open, in any order.</li>
+            <li>Every level uses only the four friendly chords: Am, C, G and F. On Black belt that is Am, C, G and F the whole way through, belt test included.</li>
             <li>Every level is one short round: 1 bar per chord, one pass through the chords, a quarter slower.</li>
             <li>Any star counts towards the belt, even the 1 star for stopping halfway.</li>
           </ul>
@@ -1567,13 +1758,13 @@
 
         <section class="advanced-section">
           <h3 class="advanced-h">Set progress to any belt</h3>
-          <p class="advanced-note">Tap the belt you are at. Belts before it count as earned with 2 stars per level; belts after it lock again and their stars are cleared. <strong>${earnedCount} of ${BELTS.length}</strong> belts earned right now.</p>
+          <p class="advanced-note">Tap the belt you are at. Belts before it count as earned with 2 stars per level; belts after it lock again and their stars are cleared. <strong>${earnedCount} of ${BELTS.length}</strong> belts earned in the ${runName} right now. UKE Points: <strong>${store.ukePoints || 0} of ${MAX_UKE_POINTS}</strong>.</p>
           <div class="advanced-belts" role="group" aria-label="Set progress to a belt">${belts}</div>
         </section>
 
         <section class="advanced-section advanced-reset">
           <h3 class="advanced-h">Reset progress</h3>
-          <p class="advanced-note">Wipes stars, belts, Belt EXP, Bonus Stars, Star Polish, practice minutes, streak and known chords, and switches Advanced access and Easy mode off. Your settings and saved strum patterns stay.</p>
+          <p class="advanced-note">Wipes stars, belts, UKE Points, the Very Hard and Master Hard runs, Belt EXP, Bonus Stars, Star Polish, practice minutes, streak and known chords, and switches Advanced access and Easy mode off. Your settings and saved strum patterns stay.</p>
           ${resetBlock}
         </section>
       </div>`;
@@ -1626,7 +1817,7 @@
     refreshPracticeUI();
     renderAdvancedDialog();
     toast(store.easy
-      ? "Easy mode on. Every belt is open, every level is short and slow, and any star counts."
+      ? "Easy mode on. Every belt is open, every level is short, slow and uses only Am, C, G and F, and any star counts."
       : "Easy mode off. Levels are back to their full length; belts you earned stay yours.");
   }
 
@@ -1636,8 +1827,12 @@
   function setProgressToBelt(n) {
     if (!(n >= 0 && n < BELTS.length)) return;
     if (practice.running) stopPractice(true);
+    const tier = currentTier();
     const stars = {};
     const verified = {};
+    // The other runs keep their stars; only the current run is rewritten.
+    Object.keys(store.stars).forEach((key) => { if (keyTier(key) !== tier) stars[key] = store.stars[key]; });
+    Object.keys(store.verified).forEach((key) => { if (keyTier(key) !== tier) verified[key] = store.verified[key]; });
     for (let u = 0; u < BELTS.length; u++) {
       const alreadyEarned = beltEarned(u);
       unitLevels(u).forEach((lv) => {
@@ -1664,7 +1859,8 @@
     renderAdvancedDialog();
     focusAdvanced(`[data-advanced-belt="${n}"]`);
     const name = BELTS[n].name;
-    toast(n === 0 ? "Progress set to White belt. A fresh start from the top." : `Progress set to ${name} belt. ${plural(n, "belt")} before it now count as earned.`);
+    const runNote = tier > 0 ? ` (${tierInfo(tier).name})` : "";
+    toast(n === 0 ? `Progress set to White belt${runNote}. A fresh start from the top.` : `Progress set to ${name} belt${runNote}. ${plural(n, "belt")} before it now count as earned.`);
   }
 
   // Wipes learning progress only: settings, the free strum loop and saved
@@ -1685,6 +1881,9 @@
     store.advanced = false;
     store.easy = false;
     store.focusBelt = null;
+    store.tier = 0;
+    store.ukePoints = 0;
+    store.pathComplete = false;
     store.quests = null;
     ensureQuestDay();
     viewUnit = 0;
@@ -1696,7 +1895,7 @@
     renderSpotlight(false);
     renderGrid();
     applyPracticeTab();
-    toast("Progress reset. White belt, clean slate.");
+    toast("Progress reset. White belt, clean slate, 0 UKE Points.");
   }
 
   /* ---- free strum controls ---- */
@@ -1962,8 +2161,9 @@
       const belt = BELTS[lv.unitIndex];
       const unlocked = isLevelUnlocked(lv);
       const pat = patternInfo(lv.pattern);
+      const runTier = currentTier();
       $("#stageBpm").textContent = `${lv.bpm} BPM`;
-      $("#stageLabel").textContent = `Level ${lv.index + 1} of ${LEVELS_PER_BELT} · ${belt.name} belt`;
+      $("#stageLabel").textContent = `Level ${lv.index + 1} of ${LEVELS_PER_BELT} · ${belt.name} belt${runTier > 0 ? ` · ${tierInfo(runTier).name}` : ""}`;
       $("#levelProgress").hidden = false;
       updateLevelProgress(0);
       updateDial(byId[lv.chords[0]], memoryMode);
@@ -2322,7 +2522,7 @@
     beginTransport(lv.chords, lv.bpm, lv.bars, "level", lv, memoryMode, lv.beats);
     practice.micRun = run || null;
 
-    $("#stageLabel").textContent = `Get ready · Level ${lv.index + 1} · ${BELTS[lv.unitIndex].name} belt`;
+    $("#stageLabel").textContent = `Get ready · Level ${lv.index + 1} · ${BELTS[lv.unitIndex].name} belt${lv.tier > 0 ? ` · ${tierInfo(lv.tier).name}` : ""}`;
     $("#memoryMode").disabled = true;
     $("#levelProgress").hidden = false;
     updateLevelProgress(0);
@@ -2373,13 +2573,25 @@
           if (save) toast("Stopped early. With mic check on, finish the whole level for the mic to judge it.");
         } else if (done >= 0.5) {
           // Stopping early: half a level or more earns one consolation star.
-          // In Easy mode that single star is enough to count towards the belt.
+          // In Easy mode that single star is enough to count towards the belt,
+          // and a Black belt earned this way moves the belt path on as usual.
           const beltWasEarned = beltEarned(lv.unitIndex);
           if (levelBest(lv.key) < 1) store.stars[lv.key] = 1;
           const beltNowEarned = beltEarned(lv.unitIndex);
+          const earnedNow = !beltWasEarned && beltNowEarned;
+          const advance = earnedNow ? advanceAfterBlack(lv) : null;
           saveStore();
+          if (advance) ensureSelection();
           updateStats();
-          if (store.easy && !beltWasEarned && beltNowEarned) toast(`Halfway there: 1 star, and in Easy mode it counts. ${BELTS[lv.unitIndex].name} belt earned!`);
+          if (advance) {
+            const base = store.easy ? "Halfway there: 1 star, and in Easy mode it counts." : "Halfway there: 1 star for effort.";
+            const next = advance.kind === "veryHard"
+              ? "UKE Point 1 earned. Very Hard restarts at White belt."
+              : advance.kind === "masterHard"
+                ? "UKE Point 15 reached. Master Hard begins at White belt."
+                : "Belt path complete!";
+            toast(`${base} ${BELTS[lv.unitIndex].name} belt earned! ${next}`);
+          } else if (store.easy && earnedNow) toast(`Halfway there: 1 star, and in Easy mode it counts. ${BELTS[lv.unitIndex].name} belt earned!`);
           else if (store.easy) toast("Halfway there: 1 star for effort, and in Easy mode it counts towards your belt.");
           else toast("Halfway there: 1 star for effort. Finish the whole level for 2.");
         } else if (save) {
@@ -2452,6 +2664,14 @@
     questCapture = null;
     const levelEvents = recordFinishedLevel(stars, fromMemory);
     const allQuestEvents = questEvents.concat(levelEvents);
+    // A belt is newly earned when this run completes its 8th mastered level.
+    // Checking the belt itself (not just the count) keeps this right when
+    // Advanced access lets belts be earned out of order.
+    const newlyEarnedBelt = !beltWasEarned && beltEarned(lv.unitIndex) ? BELTS[lv.unitIndex] : null;
+    // Finishing the Black belt at the end of a run moves the belt path on:
+    // normal Black -> UKE Point 1 and Very Hard; Very Hard Black -> UKE Point
+    // 15 and Master Hard; Master Hard Black -> the belt path is complete.
+    const tierAdvance = newlyEarnedBelt ? advanceAfterBlack(lv) : null;
     saveStore();
     updateStats();
 
@@ -2460,11 +2680,7 @@
     renderBeltPath();
     renderBeltPanel();
     updateStageChrome();
-    // A belt is newly earned when this run completes its 8th mastered level.
-    // Checking the belt itself (not just the count) keeps this right when
-    // Advanced access lets belts be earned out of order.
-    const newlyEarnedBelt = !beltWasEarned && beltEarned(lv.unitIndex) ? BELTS[lv.unitIndex] : null;
-    showResult(lv, stars, prev, verdict, { polished: polished, questEvents: allQuestEvents, earnedBelt: newlyEarnedBelt });
+    showResult(lv, stars, prev, verdict, { polished: polished, questEvents: allQuestEvents, earnedBelt: newlyEarnedBelt, tierAdvance: tierAdvance });
   }
 
   function closeResult() {
@@ -2519,7 +2735,10 @@
     const belt = BELTS[lv.unitIndex];
     const extra = bonus || {};
     const earnedBelt = extra.earnedBelt || null;
-    const doneAll = beltsEarned() >= BELTS.length;
+    const tierAdvance = extra.tierAdvance || null;
+    const doneAll = store.pathComplete === true || beltsEarned() >= BELTS.length;
+    const runTier = lv.tier || 0;
+    const runTierName = runTier > 0 ? ` · ${tierInfo(runTier).name}` : "";
     const polished = extra.polished === true;
     const questEvents = Array.isArray(extra.questEvents) ? extra.questEvents : [];
     const heading = stars === 3
@@ -2537,7 +2756,7 @@
     overlay.innerHTML = `
       <div class="result-card" role="dialog" aria-modal="true" aria-labelledby="resultTitle">
         <button class="result-close" type="button" data-result-close aria-label="Close result">×</button>
-        <p class="result-kicker">Unit ${lv.unitIndex + 1} · Level ${lv.index + 1} complete</p>
+        <p class="result-kicker">Unit ${lv.unitIndex + 1} · Level ${lv.index + 1} complete${runTierName}</p>
         ${starRow(stars, "stars-lg")}
         <h2 class="result-title" id="resultTitle">${heading}</h2>
         <p class="result-sub">${escapeHtml(lv.isTest ? `${belt.name} belt test` : lv.chords.join(" · "))} at ${lv.bpm} BPM${note}</p>
@@ -2561,7 +2780,16 @@
               <p class="result-belt-sub">Unit ${lv.unitIndex + 1} complete: ${escapeHtml(earnedBelt.title)}</p>
             </div>
           </div>` : ""}
-        ${doneAll ? `<p class="result-note">All twenty belts are yours, from White all the way to Black. Extraordinary.</p>` : `
+        ${tierAdvance ? `
+          <div class="result-tier is-${tierAdvance.kind}">
+            <span class="result-tier-medal" aria-hidden="true"><b>${tierAdvance.kind === "complete" ? "★" : tierAdvance.points}</b><small>${tierAdvance.kind === "complete" ? "Done" : "UKE Points"}</small></span>
+            <div class="result-tier-copy">
+              <p class="result-tier-kicker">${escapeHtml(tierAdvance.kicker)}</p>
+              <p class="result-tier-title">${escapeHtml(tierAdvance.title)}</p>
+              <p class="result-tier-sub">${escapeHtml(tierAdvance.sub)}</p>
+            </div>
+          </div>` : ""}
+        ${doneAll ? `<p class="result-note">${store.pathComplete ? "The belt path is complete: White to Black, three runs, every belt earned." : "All twenty belts are yours, from White all the way to Black. Extraordinary."}</p>` : `
           <div class="result-progress">
             <div class="result-progress-top"><span>${earnedBelt ? "Next belt" : "Towards your next belt"}: ${escapeHtml(nextName)}</span><span>${masteredInUnit} / ${LEVELS_PER_BELT}</span></div>
             <div class="track"><div class="fill" style="width:${Math.round((masteredInUnit / LEVELS_PER_BELT) * 100)}%"></div></div>
@@ -2583,6 +2811,7 @@
     if (!overlay) return;
     const belt = BELTS[lv.unitIndex];
     const pct = Math.round((verdict.okCount / Math.max(1, verdict.total)) * 100);
+    const runTierName = lv.tier > 0 ? ` · ${tierInfo(lv.tier).name}` : "";
     const chips = verdict.slots.map((slot) => {
       const mark = slot.status === "ok" ? "✓" : slot.status === "silent" ? "·" : "?";
       return `<li class="is-${slot.status}" title="${escapeHtml(micSlotTitle(slot))}" aria-label="${escapeHtml(micSlotTitle(slot))}">${escapeHtml(slot.chordId)} ${mark}</li>`;
@@ -2592,7 +2821,7 @@
     overlay.innerHTML = `
       <div class="result-card" role="dialog" aria-modal="true" aria-labelledby="resultTitle">
         <button class="result-close" type="button" data-result-close aria-label="Close result">×</button>
-        <p class="result-kicker">Unit ${lv.unitIndex + 1} · Level ${lv.index + 1} · Mic check</p>
+        <p class="result-kicker">Unit ${lv.unitIndex + 1} · Level ${lv.index + 1} · Mic check${runTierName}</p>
         ${starRow(0, "stars-lg")}
         <h2 class="result-title" id="resultTitle">The mic wasn't convinced yet</h2>
         <p class="result-sub">${escapeHtml(lv.isTest ? `${belt.name} belt test` : lv.chords.join(" · "))} at ${lv.bpm} BPM${bestNote}</p>
@@ -3625,7 +3854,7 @@
       }
       const replay = event.target.closest("[data-result-replay]");
       if (replay) {
-        const lv = LEVELS.find((l) => l.key === replay.dataset.resultReplay);
+        const lv = tierLevels().find((l) => l.key === replay.dataset.resultReplay);
         closeResult();
         if (!lv) return;
         viewUnit = lv.unitIndex;

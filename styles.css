@@ -1907,6 +1907,81 @@ input[type="range"]::-moz-range-thumb {
   white-space: nowrap;
 }
 
+/* Belt runs: the tier badge, UKE Points chip and one-line hint above the belt header */
+
+.tier-strip {
+  flex: 1 1 100%;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+  min-width: 0;
+}
+
+.tier-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 11px 5px;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.tier-badge.is-normal {
+  background: rgba(70, 37, 63, 0.07);
+  color: var(--plum);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+}
+
+.tier-badge.is-veryHard {
+  background: linear-gradient(140deg, #eb7a5a, #b23a2a);
+  color: #fff8ee;
+  box-shadow: 0 8px 16px -10px rgba(178, 58, 42, 0.85);
+}
+
+.tier-badge.is-masterHard {
+  background: linear-gradient(140deg, #4a2743, #1d1a17);
+  color: #ffd98a;
+  box-shadow: 0 8px 16px -10px rgba(29, 26, 23, 0.85), inset 0 0 0 1px rgba(240, 166, 76, 0.45);
+}
+
+.uke-chip {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  padding: 4px 11px 5px;
+  border-radius: 999px;
+  background: var(--mango-soft);
+  color: #7a4710;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.uke-chip-star { color: #d98a2e; font-size: 0.82rem; }
+.uke-chip b { font-size: 0.92rem; letter-spacing: 0; color: var(--plum); font-variant-numeric: tabular-nums; }
+.uke-chip small { font-size: 0.68rem; font-weight: 800; color: #a16a2a; }
+
+.uke-chip.is-max {
+  background: linear-gradient(140deg, #ffe7b0, #ffd27a);
+  color: #6d3d08;
+  box-shadow: inset 0 0 0 1px rgba(201, 138, 18, 0.35);
+}
+
+.uke-chip.is-max b { color: #6d3d08; }
+
+.tier-hint {
+  font-size: 0.78rem;
+  font-weight: 700;
+  line-height: 1.35;
+  color: var(--ink-soft);
+}
+
 /* A little coloured strap: used in the path, the unit header and the result card */
 .belt-swatch,
 .belt-band,
@@ -2132,6 +2207,24 @@ input[type="range"]::-moz-range-thumb {
   text-transform: uppercase;
   vertical-align: middle;
 }
+
+/* Belt-run label next to the belt name: Very Hard in coral, Master Hard in plum and gold */
+
+.tier-pill {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 2px;
+  padding: 1px 8px 2px;
+  border-radius: 999px;
+  font-size: 0.62rem;
+  font-weight: 800;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  vertical-align: middle;
+}
+
+.tier-pill.is-veryHard { background: var(--coral-soft); color: #a53a24; }
+.tier-pill.is-masterHard { background: #2c1529; color: #ffd98a; }
 
 /* ---------- Unit panel & levels ---------- */
 
@@ -2890,6 +2983,78 @@ input[type="range"]::-moz-range-thumb {
   font-size: 0.78rem;
   font-weight: 700;
   color: var(--ink-soft);
+}
+
+/* UKE Points and the next belt run, shown on the result card after a Black belt */
+
+.result-tier {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 14px;
+  padding: 14px 16px;
+  border-radius: 20px;
+  border: 1px solid rgba(240, 166, 76, 0.45);
+  background:
+    radial-gradient(120% 120% at 0% 0%, rgba(255, 217, 138, 0.35), transparent 60%),
+    var(--paper-soft);
+  text-align: left;
+}
+
+.result-tier-medal {
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  align-content: center;
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  background: linear-gradient(145deg, #4a2743, #1d1a17);
+  color: #ffd98a;
+  box-shadow: 0 12px 22px -12px rgba(29, 26, 23, 0.8), inset 0 0 0 2px rgba(255, 217, 138, 0.35);
+  line-height: 1;
+}
+
+.result-tier-medal b { font-family: var(--display); font-weight: 600; font-size: 1.65rem; }
+.result-tier-medal small { margin-top: 2px; font-size: 0.52rem; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; }
+
+.result-tier-copy { min-width: 0; }
+
+.result-tier-kicker {
+  font-size: 0.66rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--coral-deep);
+}
+
+.result-tier-title {
+  font-family: var(--display);
+  font-weight: 600;
+  font-size: 1.38rem;
+  line-height: 1.15;
+  color: var(--plum);
+}
+
+.result-tier-sub {
+  margin-top: 3px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  line-height: 1.45;
+  color: var(--ink-soft);
+}
+
+.result-tier.is-veryHard {
+  border-color: rgba(224, 106, 78, 0.4);
+  background:
+    radial-gradient(120% 120% at 0% 0%, rgba(251, 227, 218, 0.9), transparent 65%),
+    var(--paper-soft);
+}
+
+.result-tier.is-veryHard .result-tier-medal {
+  background: linear-gradient(145deg, #eb7a5a, #b23a2a);
+  color: #fff8ee;
+  box-shadow: 0 12px 22px -12px rgba(178, 58, 42, 0.85), inset 0 0 0 2px rgba(255, 255, 255, 0.25);
 }
 
 .result-note {
@@ -5227,6 +5392,7 @@ input[type="range"]::-moz-range-thumb {
 .main-inside-list li:nth-child(2) .main-inside-num { background: linear-gradient(145deg, #f3b25f, #d98a2e); box-shadow: 0 8px 16px -10px rgba(217, 138, 46, 0.8); }
 .main-inside-list li:nth-child(3) .main-inside-num { background: linear-gradient(145deg, #62b3a3, #3c8879); box-shadow: 0 8px 16px -10px rgba(60, 136, 121, 0.8); }
 .main-inside-list li:nth-child(4) .main-inside-num { background: linear-gradient(145deg, #7d5a78, var(--plum)); box-shadow: 0 8px 16px -10px rgba(70, 37, 63, 0.8); }
+.main-inside-list li:nth-child(5) .main-inside-num { background: linear-gradient(145deg, #5b7fe0, #3554b8); box-shadow: 0 8px 16px -10px rgba(53, 84, 184, 0.8); }
 
 .main-inside-text {
   display: flex;
@@ -5730,6 +5896,10 @@ body.is-main .footer { display: none; }
   .unit-state { display: none; }
   .belt-next-bar { min-width: 0; }
   .result-actions .btn { flex-basis: 100%; }
+  .result-tier { align-items: flex-start; }
+  .result-tier-medal { width: 58px; height: 58px; }
+  .result-tier-medal b { font-size: 1.35rem; }
+  .result-tier-medal small { font-size: 0.46rem; }
   .advanced-belts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
