@@ -826,8 +826,8 @@
 
   /* ------------------------------------------------------------------ navigation */
 
-  const VIEWS = ["learn", "practice", "songs", "strum", "tune"];
-  let currentView = "learn";
+  const VIEWS = ["main", "learn", "practice", "songs", "strum", "tune"];
+  let currentView = "main";
 
   function go(view) {
     if (!VIEWS.includes(view)) return;
@@ -836,6 +836,7 @@
     currentView = view;
 
     $$(".view").forEach((section) => section.classList.toggle("is-active", section.id === `view-${view}`));
+    document.body.classList.toggle("is-main", view === "main");
     $$(".tab").forEach((tab) => {
       const on = tab.dataset.go === view;
       tab.classList.toggle("is-active", on);
@@ -3933,7 +3934,7 @@
         openSong(songId);
       }
       window.scrollTo(0, 0);
-    } else if (VIEWS.includes(fromHash) && fromHash !== "learn") {
+    } else if (VIEWS.includes(fromHash) && fromHash !== "main") {
       go(fromHash);
       // go() smooth-scrolls to top; on first load just snap there.
       window.scrollTo(0, 0);

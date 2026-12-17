@@ -8,7 +8,7 @@
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="styles.css">
 </head>
-<body>
+<body class="is-main">
 
 <div class="ambient" aria-hidden="true">
   <div class="blob blob-peach"></div>
@@ -17,7 +17,7 @@
 </div>
 
 <header class="topbar">
-  <a class="brand" href="#learn" data-go="learn">
+  <a class="brand" href="#main" data-go="main">
     <span class="brand-mark" aria-hidden="true">
       <svg viewBox="0 0 40 40" fill="none">
         <path d="M13 4.5c2.6 0 3.4 2 3.4 4.2v9.1h-3.4z" fill="currentColor" opacity=".9"/>
@@ -30,7 +30,8 @@
   </a>
 
   <nav class="tabs" role="tablist" aria-label="Sections">
-    <button class="tab is-active" role="tab" aria-selected="true" data-go="learn">Chords</button>
+    <button class="tab is-active" role="tab" aria-selected="true" data-go="main">Main</button>
+    <button class="tab" role="tab" aria-selected="false" data-go="learn">Chords</button>
     <button class="tab" role="tab" aria-selected="false" data-go="practice">Practice</button>
     <button class="tab" role="tab" aria-selected="false" data-go="songs">Songs</button>
     <button class="tab" role="tab" aria-selected="false" data-go="strum">Strum</button>
@@ -63,10 +64,130 @@
   </div>
 </header>
 
-<main id="main">
+<main id="content">
+
+  <!-- ========== MAIN ========== -->
+  <section class="view is-active" id="view-main" role="tabpanel" aria-label="Main">
+    <div class="main-hero">
+      <div class="main-hero-copy">
+        <p class="eyebrow">Welcome to the ukulele centre</p>
+        <h1>A friendly place to learn the <span class="accent">ukulele</span></h1>
+        <p class="lede">The Ukulele Center for Boob is a calm, no-pressure spot to pick up a ukulele and enjoy practising. No account and nothing to install: open it, tap a chord and let it ring.</p>
+        <div class="hero-actions">
+          <button class="btn btn-primary" type="button" data-go="learn">
+            Start with the chords
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h11m0 0-4.3-4.3M15 10l-4.3 4.3" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+          <button class="btn btn-ghost" type="button" data-go="practice">Visit the practice room</button>
+        </div>
+      </div>
+
+      <aside class="main-inside card" aria-label="What is inside the centre">
+        <p class="main-inside-title">What is inside</p>
+        <ul class="main-inside-list">
+          <li>
+            <span class="main-inside-num" aria-hidden="true">22</span>
+            <span class="main-inside-text"><strong>Chords</strong>Hear each shape ring and see where your fingers go.</span>
+          </li>
+          <li>
+            <span class="main-inside-num" aria-hidden="true">20</span>
+            <span class="main-inside-text"><strong>Belts, 160 levels</strong>Short steps from White belt up to a full Black belt recital.</span>
+          </li>
+          <li>
+            <span class="main-inside-num" aria-hidden="true">20</span>
+            <span class="main-inside-text"><strong>Songs</strong>Chord sheets to sing and strum along with.</span>
+          </li>
+          <li>
+            <span class="main-inside-num" aria-hidden="true">10</span>
+            <span class="main-inside-text"><strong>Strum patterns</strong>Popular rhythms to practise, plus room to build your own.</span>
+          </li>
+        </ul>
+        <p class="main-inside-foot">No account, no downloads. Your progress stays in this browser.</p>
+      </aside>
+    </div>
+
+    <div class="main-about">
+      <article class="main-about-card card">
+        <p class="main-label">What this ukulele centre is</p>
+        <h2>A small, welcoming home for four strings</h2>
+        <p>The Ukulele Center for Boob is a friendly, go-at-your-own-pace place to learn ukulele right in your browser. Everything lives in one page: chord diagrams you can tap and hear, a practice room with belts and daily quests, songs to strum, a strumming studio and a tuner.</p>
+        <p>It is made for short, happy sessions. Learn a chord, try it in a level, earn a belt, then play a song that uses it.</p>
+      </article>
+
+      <article class="main-about-card main-maker card">
+        <p class="main-label">Created by</p>
+        <p class="main-maker-name">Ben Wuhrer</p>
+        <p>The centre was created by Ben Wuhrer, who wanted learning ukulele to feel simple, warm and fun, whether you are holding one for the first time or picking it back up.</p>
+      </article>
+    </div>
+
+    <section class="main-learn" aria-labelledby="mainLearnTitle">
+      <div class="main-section-head">
+        <p class="eyebrow">What it teaches you</p>
+        <h2 class="section-title" id="mainLearnTitle">Five rooms, one goal: feeling at home with a ukulele</h2>
+      </div>
+      <div class="main-learn-grid">
+        <a class="main-learn-card card" href="#learn" data-go="learn">
+          <span class="main-learn-kicker">Chords</span>
+          <h3>22 shapes, from C to Cadd9</h3>
+          <p>See exactly where each finger goes, hear every chord ring and mark the ones you know. Filter the library by major, minor, 7th or sus and add.</p>
+          <span class="main-learn-go">Open Chords <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h11m0 0-4.3-4.3M15 10l-4.3 4.3" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+        </a>
+        <a class="main-learn-card card" href="#practice" data-go="practice">
+          <span class="main-learn-kicker">Practice</span>
+          <h3>20 belts and 160 short levels</h3>
+          <p>Start at White belt and work up to Black with level tests, switch drills and belt recitals. Daily quests, stars and Belt EXP keep you going, and Free strum is there when you just want to play.</p>
+          <span class="main-learn-go">Open Practice <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h11m0 0-4.3-4.3M15 10l-4.3 4.3" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+        </a>
+        <a class="main-learn-card card" href="#songs" data-go="songs">
+          <span class="main-learn-kicker">Songs</span>
+          <h3>20 songs with chords and lyrics</h3>
+          <p>Play classics like Twinkle Twinkle and Auld Lang Syne, plus six modern originals written for this app. Tap any chord to hear it, or send a song's chords to Free strum.</p>
+          <span class="main-learn-go">Open Songs <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h11m0 0-4.3-4.3M15 10l-4.3 4.3" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+        </a>
+        <a class="main-learn-card card" href="#strum" data-go="strum">
+          <span class="main-learn-kicker">Strum</span>
+          <h3>10 strumming patterns, plus your own</h3>
+          <p>Practise island strum, chucks and more step by step, with a guide and a metronome from 40 to 160 BPM. Or build and save a rhythm of your own.</p>
+          <span class="main-learn-go">Open Strum <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h11m0 0-4.3-4.3M15 10l-4.3 4.3" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+        </a>
+        <a class="main-learn-card card" href="#tune" data-go="tune">
+          <span class="main-learn-kicker">Tune</span>
+          <h3>Tune up by ear</h3>
+          <p>Reference tones for all four strings (G, C, E and A) and an open-string strum, so you are ready to play in tune before the first chord.</p>
+          <span class="main-learn-go">Open Tune <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h11m0 0-4.3-4.3M15 10l-4.3 4.3" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+        </a>
+      </div>
+    </section>
+
+    <section class="main-credits" aria-labelledby="mainCreditsTitle">
+      <div class="main-section-head">
+        <p class="eyebrow">Credits</p>
+        <h2 class="section-title" id="mainCreditsTitle">With thanks to</h2>
+      </div>
+      <ul class="main-credit-list">
+        <li class="main-credit card">
+          <span class="main-credit-badge" aria-hidden="true">JW</span>
+          <span class="main-credit-name">Joachim Wuhrer</span>
+        </li>
+        <li class="main-credit card">
+          <span class="main-credit-badge" aria-hidden="true">RW</span>
+          <span class="main-credit-name">Ria Wuhrer</span>
+        </li>
+        <li class="main-credit card">
+          <span class="main-credit-badge" aria-hidden="true">BW</span>
+          <span class="main-credit-name">Ben Wuhrer</span>
+        </li>
+      </ul>
+    </section>
+
+    <footer class="main-footer">
+      <p>Shared with nvidiaco.</p>
+    </footer>
+  </section>
 
   <!-- ========== LEARN ========== -->
-  <section class="view is-active" id="view-learn" role="tabpanel" aria-label="Chords">
+  <section class="view" id="view-learn" role="tabpanel" aria-label="Chords">
     <div class="hero">
       <div class="hero-copy">
         <p class="eyebrow">Four strings, zero pressure</p>
