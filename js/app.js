@@ -7,7 +7,7 @@
 (function () {
   "use strict";
 
-  const { CHORDS, PROGRESSIONS, SONGS, TUNING, BELTS, LEVELS, LEVELS_PER_BELT, STRUM_PATTERNS, STRING_NAMES, OPEN_NOTES, NOTE_SCALE, FINGER_NAMES, audio } = UKC;
+  const { CHORDS, PROGRESSIONS, SONGS, TUNING, BELTS, LEVELS, LEVELS_PER_BELT, STRUM_PATTERNS, STRUM_LIBRARY, STRING_NAMES, OPEN_NOTES, NOTE_SCALE, FINGER_NAMES, audio } = UKC;
   const byId = Object.fromEntries(CHORDS.map((c) => [c.id, c]));
 
   // Private songs come from the optional, git-ignored songs-local.js next to
@@ -41,7 +41,7 @@
       label: "Easy", blurb: "A light warm-up for a busy day", time: "about 6 minutes",
       tasks: [
         { id: "e-first", title: "First strum of the day", desc: "Finish any 1 level in the belt path.", metric: "levels", target: 1, exp: 15 },
-        { id: "e-minutes", title: "Six sweet minutes", desc: "Practise for 6 minutes. Levels and Free strum both count.", metric: "seconds", target: 360, exp: 20 },
+        { id: "e-minutes", title: "Six sweet minutes", desc: "Practise for 6 minutes. Levels, Free strum and the Strum room all count.", metric: "seconds", target: 360, exp: 20 },
         { id: "e-stars", title: "Four-star start", desc: "Collect 4 stars by finishing levels. Replays count.", metric: "stars", target: 4, exp: 25 }
       ]
     },
@@ -85,8 +85,81 @@
     beltExp: {},            // belt index -> Belt EXP earned from daily quests (0..100)
     bonusStars: 0,          // Bonus Stars: extra rewards from maxed belts and overflow EXP
     polish: 0,              // Star Polish tokens ready: +1 star on the next finished level
-    quests: null            // today's quest board: { day, difficulty, counters, done }
+    quests: null,           // today's quest board: { day, difficulty, counters, done }
+    strum: {                // the Strum room: what is picked, how it plays, saved custom strums
+      pick: "island",       // "island" (a popular pattern), "draft" (the builder) or "my-..." (saved)
+      bpm: 80,
+      bars: 1,              // bars per chord when a chord loop is chosen
+      chords: "one:C",      // "one:<chord>" for a single chord or "prog:<id>" for a loop
+      metronome: true,      // soft tick on every beat
+      guide: true,          // the app strums the pattern so you can copy it
+      draft: ["", "", "", "", "", "", "", ""], // the builder: 8 steps, "" or D/U/X
+      mine: []              // saved custom patterns: { id: "my-...", name, slots }
+    }
   };
+
+  /* ---- Strum room helpers ---- */
+
+  const STRUM_SLOTS = 8;        // one bar of eighth notes: 1 & 2 & 3 & 4 &
+  const STRUM_MAX_MINE = 12;    // how many custom patterns can be saved
+  const STRUM_BPM_MIN = 40;
+  const STRUM_BPM_MAX = 160;
+
+  // A slot keeps only the strokes that make sense for its place in the bar:
+  // beats (even slots) take a down-strum or a chuck, the "and"s (odd slots)
+  // take an up-strum or a chuck. Anything else becomes an empty step.
+  function cleanStrumSlots(raw) {
+    const out = new Array(STRUM_SLOTS).fill("");
+    if (!Array.isArray(raw)) return out;
+    for (let i = 0; i < STRUM_SLOTS; i++) {
+      const code = raw[i];
+      if (i % 2 === 0 && (code === "D" || code === "X")) out[i] = code;
+      else if (i % 2 === 1 && (code === "U" || code === "X")) out[i] = code;
+    }
+    return out;
+  }
+
+  function cleanStrumConfig(raw) {
+    const base = {
+      pick: "island", bpm: 80, bars: 1, chords: "one:C", metronome: true, guide: true,
+      draft: new Array(STRUM_SLOTS).fill(""), mine: []
+    };
+    if (!raw || typeof raw !== "object") return base;
+
+    const mine = [];
+    const seen = new Set();
+    if (Array.isArray(raw.mine)) {
+      raw.mine.forEach((item) => {
+        if (!item || typeof item !== "object" || mine.length >= STRUM_MAX_MINE) return;
+        const id = typeof item.id === "string" && /^my-[a-z0-9]{1,24}$/.test(item.id) ? item.id : null;
+        const name = typeof item.name === "string" ? item.name.trim().replace(/\s+/g, " ").slice(0, 28) : "";
+        const slots = cleanStrumSlots(item.slots);
+        if (!id || !name || seen.has(id) || !slots.some(Boolean)) return;
+        seen.add(id);
+        mine.push({ id: id, name: name, slots: slots });
+      });
+    }
+
+    const draft = cleanStrumSlots(raw.draft);
+    const pickOk = raw.pick === "draft" || STRUM_LIBRARY.some((p) => p.id === raw.pick) || mine.some((p) => p.id === raw.pick);
+    const bpm = Math.max(STRUM_BPM_MIN, Math.min(STRUM_BPM_MAX, Math.round((Number(raw.bpm) || base.bpm) / 2) * 2));
+    const barsOk = raw.bars === 1 || raw.bars === 2 || raw.bars === 4;
+    let chordsOk = false;
+    if (typeof raw.chords === "string") {
+      if (raw.chords.startsWith("one:")) chordsOk = !!byId[raw.chords.slice(4)];
+      else if (raw.chords.startsWith("prog:")) chordsOk = PROGRESSIONS.some((p) => `prog:${p.id}` === raw.chords);
+    }
+    return {
+      pick: pickOk ? raw.pick : base.pick,
+      bpm: bpm,
+      bars: barsOk ? raw.bars : base.bars,
+      chords: chordsOk ? raw.chords : base.chords,
+      metronome: raw.metronome !== false,
+      guide: raw.guide !== false,
+      draft: draft,
+      mine: mine
+    };
+  }
 
   function cleanStars(raw) {
     const clean = {};
@@ -138,7 +211,7 @@
   function loadStore() {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
-      if (!raw) return { ...defaults, stars: {}, verified: {}, beltExp: {} };
+      if (!raw) return { ...defaults, stars: {}, verified: {}, beltExp: {}, strum: cleanStrumConfig(null) };
       const parsed = JSON.parse(raw);
       let stars = cleanStars(parsed.stars);
       let verified = cleanVerified(parsed.verified);
@@ -169,10 +242,11 @@
         beltExp: beltExp,
         bonusStars: Math.max(0, Math.floor(Number(parsed.bonusStars) || 0)),
         polish: Math.max(0, Math.min(50, Math.floor(Number(parsed.polish) || 0))),
-        quests: parsed.quests && typeof parsed.quests === "object" ? parsed.quests : null
+        quests: parsed.quests && typeof parsed.quests === "object" ? parsed.quests : null,
+        strum: cleanStrumConfig(parsed.strum)
       };
     } catch (err) {
-      return { ...defaults, stars: {}, verified: {}, beltExp: {} };
+      return { ...defaults, stars: {}, verified: {}, beltExp: {}, strum: cleanStrumConfig(null) };
     }
   }
 
@@ -744,12 +818,13 @@
 
   /* ------------------------------------------------------------------ navigation */
 
-  const VIEWS = ["learn", "practice", "songs", "tune"];
+  const VIEWS = ["learn", "practice", "songs", "strum", "tune"];
   let currentView = "learn";
 
   function go(view) {
     if (!VIEWS.includes(view)) return;
     if (currentView === "practice" && view !== "practice" && practice.running) stopPractice(true);
+    if (currentView === "strum" && view !== "strum" && strumRoom.running) stopStrum(true);
     currentView = view;
 
     $$(".view").forEach((section) => section.classList.toggle("is-active", section.id === `view-${view}`));
@@ -764,6 +839,7 @@
       maybeOpenDailyQuests();
     }
     if (view === "songs") closeSong();
+    if (view === "strum" && !strumRoom.running) renderStrumRoom();
 
     try {
       history.replaceState(null, "", `#${view}`);
@@ -2376,6 +2452,604 @@
     if (toolbar) toolbar.hidden = false;
   }
 
+  /* ------------------------------------------------------------------ STRUM view */
+
+  // The Strum room plays a pattern of eight eighth-note steps (1 & 2 & 3 & 4 &)
+  // over one chord or a chord loop. It has its own little transport, separate
+  // from the Practice room, and borrows the shared 4, 3, 2, 1 count-in overlay.
+
+  const strumRoom = {
+    running: false,
+    name: "",
+    slots: [],
+    chords: [],
+    bpm: 80,
+    bars: 1,
+    step: 0,             // next eighth-note step to schedule
+    nextTime: 0,
+    startTime: 0,
+    startedAt: 0,
+    events: [],
+    timerId: null,
+    rafId: null,
+    labelTick: 0,
+    countStart: 0,
+    countBeat: 0.8,
+    countStarts: [],
+    countScheduled: 0,
+    countShown: 0,
+    countDone: true
+  };
+
+  const STRUM_PLAY_ICON = `<svg class="play-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M6.5 4.2 15 10l-8.5 5.8z" fill="currentColor"/></svg>`;
+  const STRUM_STOP_ICON = `<svg class="play-icon" viewBox="0 0 20 20" aria-hidden="true"><rect x="5.2" y="5" width="3.6" height="10" rx="1.1" fill="currentColor"/><rect x="11.2" y="5" width="3.6" height="10" rx="1.1" fill="currentColor"/></svg>`;
+
+  function strumCodeName(code) {
+    return code === "D" ? "down-strum" : code === "U" ? "up-strum" : code === "X" ? "chuck" : "empty";
+  }
+
+  function strumCodeGlyph(code) {
+    return code === "D" ? "↓" : code === "U" ? "↑" : code === "X" ? "✕" : "·";
+  }
+
+  function strumCodeClass(code) {
+    return code === "D" ? "is-down" : code === "U" ? "is-up" : code === "X" ? "is-chuck" : "is-rest";
+  }
+
+  // Shorthand for custom patterns: "D · D U · U D U".
+  function strumMnemonic(slots) {
+    return slots.map((code) => code || "·").join(" ");
+  }
+
+  // One bar as four beat boxes, each holding the beat and its "and".
+  // Editable lanes are buttons; the stage lane is display only.
+  function strumLaneMarkup(slots, editable) {
+    let html = "";
+    for (let beat = 0; beat < 4; beat++) {
+      const steps = [beat * 2, beat * 2 + 1].map((i) => {
+        const code = slots[i] || "";
+        const cls = strumCodeClass(code);
+        if (editable) {
+          const label = `Beat ${beat + 1}${i % 2 === 1 ? " and" : ""}: ${strumCodeName(code)}. Tap to change.`;
+          return `<button class="strum-step ${cls}" type="button" data-strum-step="${i}" aria-label="${label}" title="${label}">${code ? strumCodeGlyph(code) : "+"}</button>`;
+        }
+        return `<span class="strum-step ${cls}" data-step="${i}">${strumCodeGlyph(code)}</span>`;
+      }).join("");
+      html += `
+        <div class="strum-beat">
+          <div class="strum-beat-steps">${steps}</div>
+          <div class="strum-beat-labels" aria-hidden="true"><span>${beat + 1}</span><span>&amp;</span></div>
+        </div>`;
+    }
+    return html;
+  }
+
+  function strumMiniMarkup(slots, compact) {
+    const cells = slots.map((code) => `<i class="strum-mini-step ${strumCodeClass(code)}">${strumCodeGlyph(code)}</i>`).join("");
+    return `<span class="strum-mini${compact ? " is-compact" : ""}" aria-hidden="true">${cells}</span>`;
+  }
+
+  // The pattern on the stage right now: a popular one, a saved one, or the draft.
+  function activeStrumPattern() {
+    const pick = store.strum.pick;
+    if (pick === "draft") {
+      const draft = store.strum.draft;
+      return {
+        id: "draft", name: "Your pattern", level: "Custom", top: "", mnemonic: strumMnemonic(draft),
+        blurb: "", tip: "Your own rhythm. Tap the steps below to change it.",
+        slots: draft.slice(), custom: true
+      };
+    }
+    const lib = STRUM_LIBRARY.find((p) => p.id === pick);
+    if (lib) return lib;
+    const mine = store.strum.mine.find((p) => p.id === pick);
+    if (mine) {
+      return {
+        id: mine.id, name: mine.name, level: "Custom", top: "", mnemonic: strumMnemonic(mine.slots),
+        blurb: "", tip: "Your saved pattern. Tap a step below to tweak it, then save.",
+        slots: mine.slots.slice(), custom: true
+      };
+    }
+    return STRUM_LIBRARY.find((p) => p.id === "island") || STRUM_LIBRARY[0];
+  }
+
+  function strumChordIds() {
+    const value = store.strum.chords || "one:C";
+    if (value.startsWith("one:")) {
+      const id = value.slice(4);
+      return [byId[id] ? id : "C"];
+    }
+    const prog = PROGRESSIONS.find((p) => `prog:${p.id}` === value);
+    const chords = prog ? prog.chords.filter((id) => byId[id]) : [];
+    return chords.length ? chords : ["C"];
+  }
+
+  function updateStrumDial(chord) {
+    const name = $("#strumDialChord");
+    if (!name) return;
+    if (!chord) {
+      name.textContent = "–";
+      $("#strumDialDiagram").innerHTML = "";
+      $("#strumDialSub").textContent = "Pick a chord";
+      return;
+    }
+    name.textContent = chord.id;
+    $("#strumDialDiagram").innerHTML = chordSVG(chord, { labels: true });
+    const fingers = chord.fingers.filter((f) => f > 0).length;
+    const openCount = chord.frets.filter((f) => f === 0).length;
+    $("#strumDialSub").textContent = `${fingers} down · ${openCount} open`;
+  }
+
+  function highlightStrumStep(step) {
+    $$("#strumLane .strum-step").forEach((el) => {
+      el.classList.toggle("is-on", step >= 0 && Number(el.dataset.step) === step);
+    });
+  }
+
+  function renderStrumChordOptions() {
+    const select = $("#strumChords");
+    if (!select) return;
+    const one = CHORDS.map((c) => `<option value="one:${escapeHtml(c.id)}">${escapeHtml(c.id)}</option>`).join("");
+    const loops = PROGRESSIONS.map((p) => `<option value="prog:${escapeHtml(p.id)}">${escapeHtml(p.name)} · ${escapeHtml(p.chords.join(" "))}</option>`).join("");
+    select.innerHTML = `<optgroup label="One chord">${one}</optgroup><optgroup label="Chord loops">${loops}</optgroup>`;
+  }
+
+  function renderStrumLibrary() {
+    const grid = $("#strumCards");
+    if (!grid) return;
+    grid.innerHTML = STRUM_LIBRARY.map((p) => {
+      const on = store.strum.pick === p.id;
+      return `
+        <button class="strum-card${on ? " is-active" : ""}" type="button" data-strum-pick="${escapeHtml(p.id)}" aria-pressed="${on}">
+          <span class="strum-card-top">
+            <span class="strum-card-name">${escapeHtml(p.name)}</span>
+            <span class="strum-card-check" aria-hidden="true">✓</span>
+          </span>
+          <span class="strum-card-tags">
+            ${p.top ? `<span class="strum-badge is-pop">${escapeHtml(p.top)}</span>` : ""}
+            <span class="strum-badge">${escapeHtml(p.level)}</span>
+          </span>
+          ${strumMiniMarkup(p.slots, false)}
+          <span class="strum-card-blurb">${escapeHtml(p.blurb)}</span>
+        </button>`;
+    }).join("");
+
+    const wrap = $("#strumMine");
+    const list = $("#strumMineList");
+    if (!wrap || !list) return;
+    const mine = store.strum.mine;
+    wrap.hidden = mine.length === 0;
+    const count = $("#strumMineCount");
+    if (count) count.textContent = String(mine.length);
+    list.innerHTML = mine.map((p) => {
+      const on = store.strum.pick === p.id;
+      return `
+        <li class="strum-mine-row${on ? " is-active" : ""}">
+          <button class="strum-mine-pick" type="button" data-strum-pick="${escapeHtml(p.id)}" aria-pressed="${on}" title="Practise and tweak ${escapeHtml(p.name)}">
+            ${strumMiniMarkup(p.slots, true)}
+            <span class="strum-mine-name">${escapeHtml(p.name)}</span>
+            <span class="strum-mine-cta" aria-hidden="true">${on ? "Selected" : "Edit"}</span>
+          </button>
+          <button class="strum-mine-del" type="button" data-strum-delete="${escapeHtml(p.id)}" aria-label="Delete ${escapeHtml(p.name)} from My patterns" title="Delete ${escapeHtml(p.name)}">×</button>
+        </li>`;
+    }).join("");
+  }
+
+  function renderStrumBuilder() {
+    const editor = $("#strumEditor");
+    if (!editor) return;
+    const draft = store.strum.draft;
+    editor.innerHTML = strumLaneMarkup(draft, true);
+    // While a popular pattern is on the stage, the draft sits waiting in the
+    // builder: offer a one-tap way back to it. A saved pattern is already in
+    // the builder, so no extra button is needed there.
+    const use = $("#strumUse");
+    const onLibrary = STRUM_LIBRARY.some((p) => p.id === store.strum.pick);
+    if (use) use.hidden = !(onLibrary && draft.some(Boolean));
+  }
+
+  function updateStrumNote() {
+    const note = $("#strumNote");
+    if (!note || strumRoom.running) return;
+    const pat = activeStrumPattern();
+    if (!pat.slots.some(Boolean)) {
+      note.textContent = "Your pattern is empty. Tap a few steps in Build your own to add some strums.";
+      return;
+    }
+    const how = store.strum.guide && store.strum.metronome
+      ? "Guide strums play the rhythm for you, with a tick on every beat."
+      : store.strum.guide
+        ? "Guide strums play the rhythm for you to copy."
+        : store.strum.metronome
+          ? "The metronome keeps time; you supply the strums."
+          : "Guide and metronome are off: follow the bouncing arrow.";
+    note.textContent = `Space bar starts and stops too. ${how}`;
+  }
+
+  function syncStrumTransportUi() {
+    const stage = $("#strumStage");
+    const btn = $("#strumStart");
+    if (!stage || !btn) return;
+    const empty = !activeStrumPattern().slots.some(Boolean);
+    if (strumRoom.running) {
+      stage.classList.add("is-playing");
+      btn.disabled = false;
+      btn.title = "";
+      btn.innerHTML = `${STRUM_STOP_ICON}<span>Stop strumming</span>`;
+    } else {
+      stage.classList.remove("is-playing", "beat-pulse");
+      btn.disabled = empty;
+      btn.title = empty ? "Tap some steps in Build your own to add strums" : "";
+      btn.innerHTML = `${STRUM_PLAY_ICON}<span>${empty ? "Add strums to start" : "Start strumming"}</span>`;
+      $("#strumStageLabel").textContent = "Strum room";
+    }
+  }
+
+  function renderStrumStage() {
+    const pat = activeStrumPattern();
+    const cfg = store.strum;
+    if (!$("#strumStage")) return;
+    $("#strumPickName").textContent = pat.name;
+    const badge = $("#strumPickBadge");
+    badge.textContent = pat.top || pat.level;
+    badge.classList.toggle("is-pop", !!pat.top);
+    $("#strumPickMnemonic").textContent = pat.mnemonic;
+    $("#strumTip").textContent = pat.tip || "";
+    const lane = $("#strumLane");
+    lane.innerHTML = strumLaneMarkup(pat.slots, false);
+    lane.classList.toggle("is-empty", !pat.slots.some(Boolean));
+    updateStrumDial(byId[strumChordIds()[0]]);
+    $("#strumStageBpm").textContent = `${cfg.bpm} BPM`;
+    $("#strumBpm").value = cfg.bpm;
+    $("#strumBpmOut").innerHTML = `${cfg.bpm} <span>BPM</span>`;
+    const select = $("#strumChords");
+    if (select) select.value = cfg.chords;
+    const barsWrap = $("#strumBarsWrap");
+    if (barsWrap) barsWrap.hidden = !cfg.chords.startsWith("prog:");
+    $$("#strumBarsSeg button").forEach((b) => b.classList.toggle("is-active", Number(b.dataset.sbars) === cfg.bars));
+    $("#strumMetronome").checked = cfg.metronome;
+    $("#strumGuide").checked = cfg.guide;
+    syncStrumTransportUi();
+    updateStrumNote();
+  }
+
+  function renderStrumRoom() {
+    renderStrumLibrary();
+    renderStrumBuilder();
+    renderStrumStage();
+  }
+
+  /* ---- choosing and building patterns ---- */
+
+  function selectStrumPattern(id) {
+    const lib = STRUM_LIBRARY.find((p) => p.id === id);
+    const mine = store.strum.mine.find((p) => p.id === id);
+    if (!lib && !mine) return;
+    if (strumRoom.running) stopStrum(true);
+    store.strum.pick = id;
+    const nameInput = $("#strumName");
+    if (mine) {
+      // A saved pattern loads into the builder, ready to practise or tweak.
+      store.strum.draft = mine.slots.slice();
+      if (nameInput) nameInput.value = mine.name;
+    } else if (nameInput) {
+      nameInput.value = "";
+    }
+    saveStore();
+    renderStrumRoom();
+    // In the single-column layout the stage sits below the list: bring it up.
+    if (window.matchMedia("(max-width: 1060px)").matches) {
+      const stage = $("#strumStage");
+      if (stage) stage.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
+    }
+  }
+
+  function auditionStrumCode(code) {
+    if (!code) return;
+    const chord = byId[strumChordIds()[0]];
+    audio.unlock();
+    if (code === "D") audio.strum(chord, 0, { gain: 0.29, spread: 0.028 });
+    else if (code === "U") audio.strum(chord, 0, { up: true, gain: 0.21, spread: 0.022 });
+    else if (code === "X") audio.chuck(0);
+  }
+
+  function cycleStrumStep(index) {
+    if (!(index >= 0 && index < STRUM_SLOTS)) return;
+    if (strumRoom.running) stopStrum(true);
+    const draft = store.strum.draft.slice();
+    // Beats go empty -> down -> chuck -> empty; the "and"s empty -> up -> chuck -> empty.
+    const order = index % 2 === 0 ? ["", "D", "X"] : ["", "U", "X"];
+    const next = order[(order.indexOf(draft[index] || "") + 1) % order.length];
+    draft[index] = next;
+    store.strum.draft = draft;
+    store.strum.pick = "draft";
+    saveStore();
+    renderStrumRoom();
+    const again = $(`#strumEditor .strum-step[data-strum-step="${index}"]`);
+    if (again) again.focus({ preventScroll: true });
+    auditionStrumCode(next);
+  }
+
+  function useStrumDraft() {
+    if (!store.strum.draft.some(Boolean)) {
+      toast("Tap a few steps in Build your own to add some strums first");
+      return;
+    }
+    if (strumRoom.running) stopStrum(true);
+    store.strum.pick = "draft";
+    saveStore();
+    renderStrumRoom();
+  }
+
+  function clearStrumDraft() {
+    if (strumRoom.running) stopStrum(true);
+    store.strum.draft = new Array(STRUM_SLOTS).fill("");
+    store.strum.pick = "draft";
+    const nameInput = $("#strumName");
+    if (nameInput) nameInput.value = "";
+    saveStore();
+    renderStrumRoom();
+  }
+
+  function saveStrumDraft() {
+    const draft = store.strum.draft.slice();
+    if (!draft.some(Boolean)) {
+      toast("Tap a few steps in Build your own to add some strums first");
+      return;
+    }
+    const input = $("#strumName");
+    const name = (input && input.value ? input.value : "").trim().replace(/\s+/g, " ").slice(0, 28);
+    if (!name) {
+      toast("Give your pattern a name first");
+      if (input) input.focus();
+      return;
+    }
+    if (strumRoom.running) stopStrum(true);
+    if (input) input.value = name;
+    const existing = store.strum.mine.find((p) => p.name.toLowerCase() === name.toLowerCase());
+    if (existing) {
+      existing.slots = draft;
+      store.strum.pick = existing.id;
+      saveStore();
+      renderStrumRoom();
+      toast(`Updated "${existing.name}" in My patterns`);
+      return;
+    }
+    if (store.strum.mine.length >= STRUM_MAX_MINE) {
+      toast(`My patterns holds ${STRUM_MAX_MINE} saved strums. Delete one to save another.`);
+      return;
+    }
+    const id = `my-${Date.now().toString(36)}${Math.floor(Math.random() * 36).toString(36)}`;
+    store.strum.mine.push({ id: id, name: name, slots: draft });
+    store.strum.pick = id;
+    saveStore();
+    renderStrumRoom();
+    toast(`Saved "${name}" to My patterns`);
+  }
+
+  function deleteStrumPattern(id) {
+    const at = store.strum.mine.findIndex((p) => p.id === id);
+    if (at === -1) return;
+    if (strumRoom.running) stopStrum(true);
+    const removed = store.strum.mine.splice(at, 1)[0];
+    if (store.strum.pick === id) {
+      // The rhythm stays on the stage as the draft, so nothing is lost by accident.
+      store.strum.pick = store.strum.draft.some(Boolean) ? "draft" : "island";
+    }
+    saveStore();
+    renderStrumRoom();
+    toast(`Deleted "${removed.name}" from My patterns`);
+  }
+
+  function chooseStrumChords(value) {
+    const ok = value.startsWith("one:") ? !!byId[value.slice(4)] : PROGRESSIONS.some((p) => `prog:${p.id}` === value);
+    if (!ok) return;
+    if (strumRoom.running) stopStrum(true);
+    store.strum.chords = value;
+    saveStore();
+    renderStrumStage();
+  }
+
+  function setStrumBars(value) {
+    if (value !== 1 && value !== 2 && value !== 4) return;
+    if (strumRoom.running) stopStrum(true);
+    store.strum.bars = value;
+    saveStore();
+    renderStrumStage();
+  }
+
+  /* ---- strum transport ---- */
+
+  // Mirrors the Practice count-in (4, 3, 2, 1) on the shared overlay, using the
+  // Strum room's own clock.
+  function updateStrumCountIn(now) {
+    const box = $("#countIn");
+    if (!box) return;
+    if (now < strumRoom.startTime) {
+      const index = Math.max(0, Math.min(COUNT_BEATS - 1, Math.floor((now - strumRoom.countStart) / strumRoom.countBeat)));
+      const n = COUNT_BEATS - index;
+      if (strumRoom.countShown !== n) {
+        strumRoom.countShown = n;
+        const num = $("#countInNum");
+        num.textContent = String(n);
+        num.classList.remove("is-pop");
+        void num.offsetWidth;
+        num.classList.add("is-pop");
+        const live = $("#countLive");
+        if (live) live.textContent = `${n}`;
+      }
+      box.hidden = false;
+      const frac = Math.max(0, Math.min(1, (now - strumRoom.countStarts[index]) / strumRoom.countBeat));
+      const ring = $("#countInRing");
+      if (ring) ring.style.strokeDashoffset = String(COUNT_RING * (1 - frac));
+      return;
+    }
+    if (!strumRoom.countDone) {
+      strumRoom.countDone = true;
+      strumRoom.countShown = 0;
+      box.hidden = true;
+      audio.holdWarm(false);
+      const live = $("#countLive");
+      if (live) live.textContent = "Go";
+      $("#strumStageLabel").textContent = `Playing · ${strumRoom.name}`;
+    }
+  }
+
+  function hideStrumCountIn() {
+    strumRoom.countShown = 0;
+    strumRoom.countDone = true;
+    audio.holdWarm(false);
+    const box = $("#countIn");
+    if (box) box.hidden = true;
+    const live = $("#countLive");
+    if (live) live.textContent = "";
+  }
+
+  function strumScheduleAhead() {
+    if (!strumRoom.running) return;
+    // The 25 ms scheduler also drives the count-in, so 4, 3, 2, 1 stays on time.
+    updateStrumCountIn(clock());
+    const horizon = clock() + 0.14;
+
+    while (strumRoom.countScheduled < strumRoom.countStarts.length && strumRoom.countStarts[strumRoom.countScheduled] < horizon) {
+      audio.tick(strumRoom.countStarts[strumRoom.countScheduled], strumRoom.countScheduled === 0);
+      strumRoom.countScheduled += 1;
+    }
+
+    const stepSec = 30 / strumRoom.bpm; // one eighth note
+    const stepsPerChord = strumRoom.bars * STRUM_SLOTS;
+    while (strumRoom.nextTime < horizon) {
+      const step = strumRoom.step;
+      const inBar = step % STRUM_SLOTS;
+      const chordIdx = Math.floor(step / stepsPerChord) % strumRoom.chords.length;
+      const chord = byId[strumRoom.chords[chordIdx]];
+      const onBeat = inBar % 2 === 0;
+      const code = strumRoom.slots[inBar];
+      const when = strumRoom.nextTime;
+
+      if (onBeat && store.strum.metronome) audio.tick(when, inBar === 0);
+      if (chord && store.strum.guide) {
+        if (code === "D") audio.strum(chord, when + 0.012, { gain: 0.29, spread: 0.028 });
+        else if (code === "U") audio.strum(chord, when + 0.012, { up: true, gain: 0.21, spread: 0.022 });
+        else if (code === "X") audio.chuck(when + 0.012);
+      }
+
+      strumRoom.events.push({ time: when, step: inBar, chordIdx: chordIdx, isChordStart: step % stepsPerChord === 0 });
+      strumRoom.nextTime += stepSec;
+      strumRoom.step += 1;
+    }
+  }
+
+  function strumFrame() {
+    if (!strumRoom.running) return;
+    const now = clock();
+    updateStrumCountIn(now);
+    while (strumRoom.events.length && strumRoom.events[0].time <= now) {
+      const ev = strumRoom.events.shift();
+      if (ev.isChordStart) {
+        const chord = byId[strumRoom.chords[ev.chordIdx]];
+        updateStrumDial(chord);
+        const stage = $("#strumStage");
+        if (stage) {
+          stage.classList.remove("beat-pulse");
+          void stage.offsetWidth;
+          stage.classList.add("beat-pulse");
+        }
+      }
+      highlightStrumStep(ev.step);
+    }
+
+    const wall = (performance.now() - strumRoom.startedAt) / 1000;
+    if (performance.now() - strumRoom.labelTick > 240) {
+      strumRoom.labelTick = performance.now();
+      if (now < strumRoom.startTime) {
+        $("#strumNote").textContent = "Hands ready. The count-in is on its way.";
+      } else {
+        $("#strumNote").textContent = `Session time ${formatClock(wall)} · it saves when you stop`;
+      }
+    }
+    strumRoom.rafId = requestAnimationFrame(strumFrame);
+  }
+
+  function startStrumPractice() {
+    if (strumRoom.running) return;
+    const pat = activeStrumPattern();
+    const chords = strumChordIds();
+    if (!pat.slots.some(Boolean)) {
+      toast("Tap a few steps in Build your own to add some strums first");
+      return;
+    }
+    if (practice.running) stopPractice(true);
+    audio.unlock();
+
+    const bpm = store.strum.bpm;
+    strumRoom.running = true;
+    strumRoom.name = pat.name;
+    strumRoom.slots = pat.slots.slice();
+    strumRoom.chords = chords.slice();
+    strumRoom.bpm = bpm;
+    strumRoom.bars = store.strum.bars;
+    strumRoom.step = 0;
+    strumRoom.events = [];
+    strumRoom.startedAt = performance.now();
+    strumRoom.labelTick = 0;
+
+    // Same ritual as the Practice room: first chord rendered up front, sound
+    // warm-up held, then 4, 3, 2, 1 on the beat before the first strum.
+    const first = byId[chords[0]];
+    if (first) audio.prepareChord(first);
+    audio.holdWarm(true);
+    const countStart = clock() + 0.12;
+    const countBeat = countInBeat(bpm);
+    strumRoom.countStart = countStart;
+    strumRoom.countBeat = countBeat;
+    strumRoom.countStarts = [];
+    for (let i = 0; i < COUNT_BEATS; i++) strumRoom.countStarts.push(countStart + i * countBeat);
+    strumRoom.countScheduled = 0;
+    strumRoom.countShown = 0;
+    strumRoom.countDone = false;
+    strumRoom.nextTime = countStart + countBeat * COUNT_BEATS;
+    strumRoom.startTime = strumRoom.nextTime;
+
+    $("#strumStageLabel").textContent = `Get ready · ${pat.name}`;
+    const sub = $("#countInSub");
+    if (sub) sub.textContent = `First chord · ${chords[0]}`;
+    highlightStrumStep(-1);
+    updateStrumDial(first);
+    syncStrumTransportUi();
+    $("#strumNote").textContent = "Hands ready. The count-in is on its way.";
+
+    strumScheduleAhead();
+    strumRoom.timerId = setInterval(strumScheduleAhead, 25);
+    strumRoom.rafId = requestAnimationFrame(strumFrame);
+  }
+
+  function stopStrum(save) {
+    if (!strumRoom.running) return;
+    const wallSeconds = (performance.now() - strumRoom.startedAt) / 1000;
+    const name = strumRoom.name;
+    strumRoom.running = false;
+    clearInterval(strumRoom.timerId);
+    cancelAnimationFrame(strumRoom.rafId);
+    strumRoom.timerId = null;
+    strumRoom.rafId = null;
+    strumRoom.events = [];
+    hideStrumCountIn();
+    highlightStrumStep(-1);
+    const stage = $("#strumStage");
+    if (stage) stage.classList.remove("beat-pulse");
+    $("#strumStageLabel").textContent = "Strum room";
+    if (save && wallSeconds >= 4) {
+      // The same timer that feeds practice minutes, so Strum room minutes
+      // count towards the day's time quest too.
+      recordPractice(wallSeconds);
+      toast(`Lovely strumming: ${formatClock(wallSeconds)} saved with ${name}`);
+    }
+    updateStrumDial(byId[strumChordIds()[0]]);
+    syncStrumTransportUi();
+    updateStrumNote();
+  }
+
   /* ------------------------------------------------------------------ TUNE view */
 
   let tuneTimers = [];
@@ -2686,6 +3360,15 @@
         if (practice.running) stopPractice(true);
         else startPractice();
       }
+      if (event.code === "Space" && currentView === "strum") {
+        const tag = (event.target.tagName || "").toLowerCase();
+        if (["input", "button", "textarea", "select", "a"].includes(tag) || event.target.isContentEditable) return;
+        const questDialog = $("#questDialog");
+        if (questDialog && !questDialog.hidden) return;
+        event.preventDefault();
+        if (strumRoom.running) stopStrum(true);
+        else startStrumPractice();
+      }
       if (event.key === "Escape") {
         const questDialog = $("#questDialog");
         if (questDialog && !questDialog.hidden) { closeQuestDialog(); return; }
@@ -2743,6 +3426,48 @@
       }
     });
 
+    // strum room: cards, saved patterns, builder steps and controls (delegated)
+    $("#view-strum").addEventListener("click", (event) => {
+      const del = event.target.closest("[data-strum-delete]");
+      if (del) { deleteStrumPattern(del.dataset.strumDelete); return; }
+      const pick = event.target.closest("[data-strum-pick]");
+      if (pick) { selectStrumPattern(pick.dataset.strumPick); return; }
+      const step = event.target.closest("[data-strum-step]");
+      if (step) { cycleStrumStep(Number(step.dataset.strumStep)); return; }
+      if (event.target.closest("[data-strum-clear]")) { clearStrumDraft(); return; }
+      if (event.target.closest("[data-strum-save]")) { saveStrumDraft(); return; }
+      if (event.target.closest("[data-strum-use]")) { useStrumDraft(); return; }
+      const bars = event.target.closest("[data-sbars]");
+      if (bars) { setStrumBars(Number(bars.dataset.sbars)); return; }
+      if (event.target.closest("#strumStart")) {
+        if (strumRoom.running) stopStrum(true);
+        else startStrumPractice();
+      }
+    });
+    // tempo: dragging changes the speed straight away, even mid-strum
+    $("#strumBpm").addEventListener("input", (event) => {
+      const value = Math.max(STRUM_BPM_MIN, Math.min(STRUM_BPM_MAX, Number(event.target.value) || store.strum.bpm));
+      store.strum.bpm = value;
+      strumRoom.bpm = value;
+      $("#strumBpmOut").innerHTML = `${value} <span>BPM</span>`;
+      $("#strumStageBpm").textContent = `${value} BPM`;
+    });
+    $("#strumBpm").addEventListener("change", saveStore);
+    $("#strumChords").addEventListener("change", (event) => chooseStrumChords(event.target.value));
+    $("#strumMetronome").addEventListener("change", (event) => {
+      store.strum.metronome = event.target.checked;
+      saveStore();
+      updateStrumNote();
+    });
+    $("#strumGuide").addEventListener("change", (event) => {
+      store.strum.guide = event.target.checked;
+      saveStore();
+      updateStrumNote();
+    });
+    $("#strumName").addEventListener("keydown", (event) => {
+      if (event.key === "Enter") { event.preventDefault(); saveStrumDraft(); }
+    });
+
     // tuner
     $("#tunerGrid").addEventListener("click", (event) => {
       const btn = event.target.closest("[data-play-tune]");
@@ -2771,6 +3496,11 @@
     applyPracticeTab();
     renderSongs();
     renderTuner();
+    renderStrumChordOptions();
+    renderStrumRoom();
+    // A saved pattern that was on the stage comes back with its name in the box.
+    const pickedMine = store.strum.mine.find((p) => p.id === store.strum.pick);
+    if (pickedMine) $("#strumName").value = pickedMine.name;
     bindEvents();
 
     const fromHash = (location.hash || "").replace("#", "");

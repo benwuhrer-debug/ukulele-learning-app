@@ -33,6 +33,7 @@
     <button class="tab is-active" role="tab" aria-selected="true" data-go="learn">Chords</button>
     <button class="tab" role="tab" aria-selected="false" data-go="practice">Practice</button>
     <button class="tab" role="tab" aria-selected="false" data-go="songs">Songs</button>
+    <button class="tab" role="tab" aria-selected="false" data-go="strum">Strum</button>
     <button class="tab" role="tab" aria-selected="false" data-go="tune">Tune</button>
   </nav>
 
@@ -310,6 +311,138 @@
 
     <div class="song-grid" id="songGrid"><!-- filled by JS --></div>
     <div class="song-sheet" id="songSheet" hidden><!-- filled by JS --></div>
+  </section>
+
+  <!-- ========== STRUM ========== -->
+  <section class="view" id="view-strum" role="tabpanel" aria-label="Strum">
+    <div class="page-head strum-head">
+      <div>
+        <p class="eyebrow">The strum room</p>
+        <h1>Pick a strum, <span class="accent">make it your own</span></h1>
+        <p class="lede">Ten of the most popular ukulele strums, ready to practise with a guide, a metronome and a 4, 3, 2, 1 count-in. Or tap out your own rhythm and save it.</p>
+      </div>
+    </div>
+
+    <div class="strum-layout">
+      <!-- Popular patterns + saved custom ones -->
+      <section class="card strum-library" id="strumLibrary" aria-label="Strum patterns">
+        <div class="strum-lib-head">
+          <h2 class="section-title">Popular strum patterns</h2>
+          <p class="strum-lib-sub">From very first strum to fancy. Tap one to load it on the stage.</p>
+        </div>
+        <div class="strum-cards" id="strumCards"><!-- filled by JS --></div>
+        <div class="strum-mine" id="strumMine" hidden>
+          <div class="strum-mine-head">
+            <h3>My patterns <span class="strum-mine-count" id="strumMineCount">0</span></h3>
+            <span>Tap one to practise or tweak it</span>
+          </div>
+          <ul class="strum-mine-list" id="strumMineList"><!-- filled by JS --></ul>
+        </div>
+      </section>
+
+      <!-- Practice stage -->
+      <section class="card stage strum-stage" id="strumStage" aria-label="Strum practice stage">
+        <div class="stage-top">
+          <span class="stage-label" id="strumStageLabel">Strum room</span>
+          <span class="bpm-chip" id="strumStageBpm">80 BPM</span>
+        </div>
+
+        <div class="strum-hero">
+          <div class="strum-dial-wrap">
+            <div class="dial strum-dial" id="strumDial">
+              <div class="dial-inner">
+                <span class="dial-chord" id="strumDialChord">C</span>
+                <div class="dial-diagram" id="strumDialDiagram"></div>
+                <span class="dial-sub" id="strumDialSub">3 down · 3 open</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="strum-hero-main">
+            <div class="strum-pick">
+              <h2 class="strum-pick-name" id="strumPickName">Island strum</h2>
+              <span class="strum-badge is-pop" id="strumPickBadge">Most popular</span>
+              <span class="strum-mnemonic" id="strumPickMnemonic">D DU UDU</span>
+            </div>
+            <p class="strum-tip" id="strumTip"></p>
+            <div class="strum-lane" id="strumLane" aria-hidden="true"><!-- filled by JS --></div>
+          </div>
+        </div>
+
+        <div class="strum-controls">
+          <div class="strum-transport">
+            <button class="btn btn-primary btn-wide" type="button" id="strumStart">
+              <svg class="play-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M6.5 4.2 15 10l-8.5 5.8z" fill="currentColor"/></svg>
+              <span>Start strumming</span>
+            </button>
+            <p class="session-note" id="strumNote">Space bar starts and stops too.</p>
+          </div>
+
+          <div class="control-block">
+            <div class="control-label">
+              <h3>Tempo</h3>
+              <output id="strumBpmOut" for="strumBpm">80 <span>BPM</span></output>
+            </div>
+            <input type="range" id="strumBpm" min="40" max="160" step="2" value="80" aria-label="Strum tempo in beats per minute">
+            <div class="range-hint"><span>slow and steady</span><span>show off</span></div>
+          </div>
+
+          <div class="control-block">
+            <div class="control-label">
+              <h3>Chords</h3>
+            </div>
+            <select id="strumChords" class="strum-select" aria-label="Chord or chord loop to strum over"><!-- filled by JS --></select>
+            <div class="strum-bars" id="strumBarsWrap" hidden>
+              <span class="strum-bars-label">Bars per chord</span>
+              <div class="segmented" id="strumBarsSeg" role="radiogroup" aria-label="Bars per chord">
+                <button type="button" data-sbars="1" class="is-active">1</button>
+                <button type="button" data-sbars="2">2</button>
+                <button type="button" data-sbars="4">4</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="toggles strum-toggles">
+            <label class="switch">
+              <input type="checkbox" id="strumGuide" checked>
+              <span class="switch-ui" aria-hidden="true"></span>
+              <span class="switch-text">Guide strums <small>The app strums the pattern so you can copy it</small></span>
+            </label>
+            <label class="switch">
+              <input type="checkbox" id="strumMetronome" checked>
+              <span class="switch-ui" aria-hidden="true"></span>
+              <span class="switch-text">Metronome <small>A soft tick on every beat</small></span>
+            </label>
+          </div>
+        </div>
+      </section>
+
+      <!-- Custom pattern builder -->
+      <section class="card strum-builder" id="strumBuilder" aria-label="Build your own strum pattern">
+        <div class="strum-builder-head">
+          <h2 class="section-title">Build your own</h2>
+          <p class="strum-builder-sub">Tap a step to change it. On the beat you get a down-strum or a chuck; between the beats, an up-strum or a chuck. Keep tapping to go back to empty.</p>
+        </div>
+        <div class="strum-lane strum-editor" id="strumEditor"><!-- filled by JS --></div>
+        <div class="strum-legend" aria-hidden="true">
+          <span><i class="strum-legend-glyph is-down">↓</i> down-strum</span>
+          <span><i class="strum-legend-glyph is-up">↑</i> up-strum</span>
+          <span><i class="strum-legend-glyph is-chuck">✕</i> chuck (muted slap)</span>
+          <span><i class="strum-legend-glyph is-rest">+</i> empty</span>
+        </div>
+        <div class="strum-save-row">
+          <label class="strum-name-wrap">
+            <span class="strum-name-label">Name your pattern</span>
+            <input type="text" id="strumName" class="strum-name" maxlength="28" placeholder="e.g. Campfire sway" autocomplete="off" spellcheck="false">
+          </label>
+          <div class="strum-builder-actions">
+            <button class="btn btn-primary strum-save-btn" type="button" id="strumSave" data-strum-save>Save pattern</button>
+            <button class="btn btn-ghost strum-ghost-btn" type="button" id="strumUse" data-strum-use hidden>Practise this draft</button>
+            <button class="link-btn strum-clear-btn" type="button" id="strumClear" data-strum-clear>Clear steps</button>
+          </div>
+        </div>
+      </section>
+    </div>
   </section>
 
   <!-- ========== TUNE ========== -->

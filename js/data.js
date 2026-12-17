@@ -517,6 +517,76 @@ UKC.STRUM_PATTERNS = {
   }
 };
 
+/* Strum room: the most popular 4/4 strum patterns, written on one bar of
+   eight eighth-note steps: 1 & 2 & 3 & 4 &.
+   "D" = down-strum, "U" = up-strum, "X" = chuck (a muted percussive slap) and
+   "" = the hand keeps swinging but misses the strings. Down-strums sit on the
+   beats (steps 0, 2, 4, 6) and up-strums between them (steps 1, 3, 5, 7);
+   a chuck can take either place. "level" is the difficulty badge and "top"
+   is an optional extra badge. "mnemonic" is the shorthand songbooks use. */
+UKC.STRUM_LIBRARY = [
+  {
+    id: "alldown", name: "All downs", level: "Start here", mnemonic: "D D D D",
+    blurb: "One down-strum on every beat. The very first strum, and still the backbone of a thousand songs.",
+    tip: "Count one, two, three, four out loud and let each strum land on the number.",
+    slots: ["D", "", "D", "", "D", "", "D", ""]
+  },
+  {
+    id: "downup", name: "Down-up", level: "Start here", mnemonic: "D U D U D U D U",
+    blurb: "Down on the beat, up between the beats. Keeps your hand swinging like a pendulum, and every other pattern is built on it.",
+    tip: "Keep your hand moving all the time. The up-strums should be lighter than the downs.",
+    slots: ["D", "U", "D", "U", "D", "U", "D", "U"]
+  },
+  {
+    id: "ddu", name: "Down, down-up", level: "Easy", mnemonic: "D DU D DU",
+    blurb: "Down on each beat with a little up-strum after beats 2 and 4. A bouncy campfire favourite.",
+    tip: "Your hand still swings up after beats 1 and 3, it just misses the strings.",
+    slots: ["D", "", "D", "U", "D", "", "D", "U"]
+  },
+  {
+    id: "everywhere", name: "Everywhere strum", level: "Easy", mnemonic: "D DU UD",
+    blurb: "Down, down-up, up-down. Simple, syncopated, and it turns up everywhere: ballads, pop and campfire songs.",
+    tip: "There is no down-strum on beat 3. Keep the hand moving and let the up-strum lift the bar.",
+    slots: ["D", "", "D", "U", "", "U", "D", ""]
+  },
+  {
+    id: "island", name: "Island strum", level: "Easy", top: "Most popular", mnemonic: "D DU UDU",
+    blurb: "Down, down-up, up-down-up. The classic ukulele strum and the go-to for sing-alongs and campfire classics.",
+    tip: "Beat 3 is silent on the way down. Your hand keeps moving and catches the strings on the way up.",
+    slots: ["D", "", "D", "U", "", "U", "D", "U"]
+  },
+  {
+    id: "driving", name: "Driving 4/4", level: "Intermediate", mnemonic: "D D DU DU",
+    blurb: "Steady downs for the first half, then a busy down-up-down-up finish. A driving pulse for pop and rock.",
+    tip: "Keep the first two beats calm so the busy second half has somewhere to go.",
+    slots: ["D", "", "D", "", "D", "U", "D", "U"]
+  },
+  {
+    id: "busy", name: "Busy upbeat", level: "Intermediate", mnemonic: "D DU DU DU",
+    blurb: "Almost constant down-up once it gets going. Suits faster, upbeat songs.",
+    tip: "Start slower than you think you need. Even up-strums are what make this one sparkle.",
+    slots: ["D", "", "D", "U", "D", "U", "D", "U"]
+  },
+  {
+    id: "downchuck", name: "Down-chuck", level: "Intermediate", mnemonic: "D X D X",
+    blurb: "A down-strum on 1 and 3, a muted chuck on 2 and 4. Turns your strum into a little drum kit.",
+    tip: "Rest the side of your strumming hand on the strings so the chuck goes thunk, not ring.",
+    slots: ["D", "", "X", "", "D", "", "X", ""]
+  },
+  {
+    id: "chuck24", name: "Chuck on 2 and 4", level: "Advanced", mnemonic: "DU XU DU XU",
+    blurb: "Down-up on every beat, with a chuck on beats 2 and 4 for a built-in backbeat.",
+    tip: "Keep the down-up hand swinging. The chuck simply replaces the down-strum on beats 2 and 4.",
+    slots: ["D", "U", "X", "U", "D", "U", "X", "U"]
+  },
+  {
+    id: "offbeat", name: "Reggae off-beat", level: "Advanced", mnemonic: "- U - U - U - U",
+    blurb: "Only the up-strums on the ands. The beats stay quiet, which is exactly the point.",
+    tip: "Count one and two and three and four and, and only touch the strings on the ands.",
+    slots: ["", "U", "", "U", "", "U", "", "U"]
+  }
+];
+
 /* Plan shorthand: chords as a space-separated string, bars per chord,
    rounds through the loop, strum pattern, and a short level name. */
 function L(chords, bars, rounds, pattern, name) {

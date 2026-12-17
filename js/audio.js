@@ -329,6 +329,48 @@ window.UKC = window.UKC || {};
       });
     },
 
+    /* A chuck: a muted, percussive slap across the strings (the "X" in a
+       strum pattern). Short band-passed noise for the string slap plus a
+       soft low thump for the body, gone in a tenth of a second. */
+    chuck(when) {
+      if (muted) return;
+      if (!ensure()) return;
+      const t0 = Math.max(ctx.currentTime + 0.005, when || 0);
+      const dur = 0.11;
+      const frames = Math.max(1, Math.floor(ctx.sampleRate * dur));
+      const buffer = ctx.createBuffer(1, frames, ctx.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < frames; i++) {
+        data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / frames, 3.2);
+      }
+      const src = ctx.createBufferSource();
+      src.buffer = buffer;
+      const band = ctx.createBiquadFilter();
+      band.type = "bandpass";
+      band.frequency.setValueAtTime(1700, t0);
+      band.frequency.exponentialRampToValueAtTime(900, t0 + dur);
+      band.Q.value = 0.9;
+      const slap = ctx.createGain();
+      slap.gain.setValueAtTime(0.0001, t0);
+      slap.gain.exponentialRampToValueAtTime(0.42, t0 + 0.004);
+      slap.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+      src.connect(band).connect(slap).connect(master);
+      src.start(t0);
+      src.stop(t0 + dur + 0.02);
+
+      const thump = ctx.createOscillator();
+      const thumpGain = ctx.createGain();
+      thump.type = "sine";
+      thump.frequency.setValueAtTime(190, t0);
+      thump.frequency.exponentialRampToValueAtTime(90, t0 + 0.07);
+      thumpGain.gain.setValueAtTime(0.0001, t0);
+      thumpGain.gain.exponentialRampToValueAtTime(0.15, t0 + 0.005);
+      thumpGain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.08);
+      thump.connect(thumpGain).connect(master);
+      thump.start(t0);
+      thump.stop(t0 + 0.1);
+    },
+
     /* Metronome click: a soft wooden tock, accent on the first beat. */
     tick(when, accent) {
       if (muted) return;

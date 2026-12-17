@@ -4163,6 +4163,678 @@ input[type="range"]::-moz-range-thumb {
   font-weight: 600;
 }
 
+/* ---------- Strum room ---------- */
+
+.strum-head {
+  margin-bottom: 20px;
+}
+
+.strum-head h1 {
+  font-size: clamp(1.9rem, 3.2vw, 2.55rem);
+}
+
+.strum-head .lede {
+  margin-top: 8px;
+  max-width: 76ch;
+}
+
+.strum-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 0.84fr) minmax(0, 1fr);
+  grid-template-areas:
+    "stage library"
+    "stage builder";
+  gap: 24px 26px;
+  align-items: start;
+}
+
+.strum-library { grid-area: library; padding: 24px 24px 22px; }
+.strum-builder { grid-area: builder; padding: 24px 24px 22px; }
+
+.strum-stage {
+  grid-area: stage;
+  position: sticky;
+  top: 86px;
+  scroll-margin-top: 96px;
+  min-height: 0;
+  padding: 18px 24px 20px;
+  align-items: stretch;
+}
+
+.strum-lib-head { margin-bottom: 14px; }
+
+.strum-lib-sub,
+.strum-builder-sub {
+  margin-top: 4px;
+  font-size: 0.9rem;
+  font-weight: 600;
+  line-height: 1.5;
+  color: var(--ink-soft);
+}
+
+/* Pattern cards */
+
+.strum-cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.strum-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  padding: 14px 15px 13px;
+  border-radius: 20px;
+  border: 1.5px solid var(--line);
+  background: var(--paper-soft);
+  text-align: left;
+  transition: border-color 0.2s, background 0.2s, transform 0.2s var(--ease), box-shadow 0.2s;
+}
+
+.strum-card:hover {
+  border-color: rgba(224, 106, 78, 0.5);
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-sm);
+}
+
+.strum-card.is-active {
+  border-color: var(--coral);
+  background: #fff4ec;
+  box-shadow: 0 0 0 3px rgba(224, 106, 78, 0.12);
+}
+
+.strum-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.strum-card-name {
+  font-family: var(--display);
+  font-weight: 600;
+  font-size: 1.16rem;
+  line-height: 1.15;
+  color: var(--plum);
+}
+
+.strum-card-check {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: rgba(70, 37, 63, 0.08);
+  color: transparent;
+  font-size: 0.78rem;
+  font-weight: 900;
+  transition: background 0.2s, color 0.2s;
+}
+
+.strum-card.is-active .strum-card-check {
+  background: var(--coral);
+  color: #fff8ee;
+}
+
+.strum-card-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: -3px;
+}
+
+.strum-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(70, 37, 63, 0.07);
+  font-size: 0.66rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+  white-space: nowrap;
+}
+
+.strum-badge.is-pop {
+  background: var(--coral);
+  color: #fff8ee;
+}
+
+.strum-card-blurb {
+  font-size: 0.82rem;
+  font-weight: 600;
+  line-height: 1.45;
+  color: var(--ink-soft);
+}
+
+/* Mini pattern strips (cards and saved rows) */
+
+.strum-mini {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.strum-mini-step {
+  display: grid;
+  place-items: center;
+  height: 30px;
+  border-radius: 9px;
+  background: rgba(70, 37, 63, 0.055);
+  font-style: normal;
+  font-size: 1rem;
+  font-weight: 800;
+  line-height: 1;
+  color: var(--ink-faint);
+}
+
+.strum-mini-step.is-down { background: rgba(224, 106, 78, 0.15); color: var(--coral-deep); }
+.strum-mini-step.is-up { background: rgba(240, 166, 76, 0.24); color: #8f5210; }
+.strum-mini-step.is-chuck { background: var(--plum); color: #fff6ea; font-size: 0.8rem; }
+.strum-mini-step.is-rest { color: rgba(70, 37, 63, 0.3); }
+
+.strum-mini.is-compact .strum-mini-step {
+  height: 25px;
+  border-radius: 7px;
+  font-size: 0.84rem;
+}
+
+/* Saved custom patterns */
+
+.strum-mine {
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px dashed var(--line-strong);
+}
+
+.strum-mine-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 10px;
+  margin-bottom: 10px;
+}
+
+.strum-mine-head h3 {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-family: var(--display);
+  font-weight: 600;
+  font-size: 1.15rem;
+  color: var(--plum);
+}
+
+.strum-mine-head > span {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--ink-faint);
+}
+
+.strum-mine-count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: rgba(70, 37, 63, 0.08);
+  font-family: var(--sans);
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: var(--plum);
+}
+
+.strum-mine-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.strum-mine-row {
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+}
+
+.strum-mine-pick {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px 8px 10px;
+  border-radius: 15px;
+  border: 1.5px solid var(--line);
+  background: #fff;
+  text-align: left;
+  transition: border-color 0.2s, background 0.2s;
+}
+
+.strum-mine-pick:hover { border-color: rgba(224, 106, 78, 0.5); }
+
+.strum-mine-row.is-active .strum-mine-pick {
+  border-color: var(--coral);
+  background: #fff4ec;
+}
+
+.strum-mine-pick .strum-mini {
+  flex: 0 1 190px;
+  min-width: 118px;
+}
+
+.strum-mine-name {
+  flex: 1;
+  min-width: 0;
+  font-weight: 800;
+  font-size: 0.92rem;
+  color: var(--plum);
+  overflow-wrap: anywhere;
+}
+
+.strum-mine-cta {
+  flex-shrink: 0;
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--coral-deep);
+}
+
+.strum-mine-del {
+  flex-shrink: 0;
+  width: 38px;
+  border-radius: 13px;
+  border: 1.5px solid var(--line);
+  background: var(--paper-soft);
+  font-size: 1.15rem;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--ink-faint);
+  transition: color 0.2s, border-color 0.2s, background 0.2s;
+}
+
+.strum-mine-del:hover {
+  color: var(--coral-deep);
+  border-color: var(--coral);
+  background: #fff;
+}
+
+/* Stage */
+
+.strum-stage .stage-top { margin-bottom: 4px; }
+
+/* Chord dial beside the pattern name and lane */
+
+.strum-hero {
+  display: grid;
+  grid-template-columns: 148px minmax(0, 1fr);
+  align-items: center;
+  gap: 16px;
+  width: 100%;
+  margin-bottom: 10px;
+}
+
+.strum-dial-wrap {
+  display: grid;
+  place-items: center;
+}
+
+.strum-stage .dial {
+  width: 148px;
+  margin-top: 0;
+}
+
+.strum-stage .dial::before { inset: 6px; }
+.strum-stage .dial-diagram { height: 84px; margin: 0; }
+.strum-stage .dial-diagram svg { height: 80px; }
+.strum-stage .dial-chord { font-size: 1.7rem; }
+
+.strum-stage .dial-sub {
+  font-size: 0.68rem;
+  white-space: nowrap;
+}
+
+.strum-hero-main {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.strum-pick {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+.strum-pick-name {
+  font-family: var(--display);
+  font-weight: 600;
+  font-size: 1.55rem;
+  line-height: 1.1;
+  color: var(--plum);
+}
+
+.strum-pick .strum-mnemonic {
+  font-family: var(--display);
+  font-weight: 600;
+  font-size: 0.9rem;
+  letter-spacing: 0.02em;
+  color: var(--ink-faint);
+  white-space: nowrap;
+}
+
+.strum-tip {
+  min-height: 2.9em;
+  margin: 0;
+  font-size: 0.82rem;
+  font-weight: 600;
+  line-height: 1.45;
+  color: var(--ink-soft);
+}
+
+/* Rhythm lane: four beat boxes, each with the beat and its "and" */
+
+.strum-lane {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  width: 100%;
+}
+
+.strum-beat {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 7px 6px 4px;
+  border-radius: 16px;
+  background: rgba(70, 37, 63, 0.045);
+}
+
+.strum-beat-steps {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.strum-beat-labels {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+  text-align: center;
+  font-size: 0.68rem;
+  font-weight: 800;
+  line-height: 1.3;
+  color: var(--ink-faint);
+}
+
+.strum-beat-labels span:first-child { color: var(--plum); }
+
+.strum-step {
+  display: grid;
+  place-items: center;
+  height: 46px;
+  padding: 0;
+  border-radius: 12px;
+  border: 1.5px solid transparent;
+  background: rgba(70, 37, 63, 0.06);
+  font-family: var(--sans);
+  font-size: 1.45rem;
+  font-weight: 900;
+  line-height: 1;
+  color: var(--ink-faint);
+  transition: transform 0.14s var(--ease), background 0.14s, color 0.14s, box-shadow 0.14s, border-color 0.14s;
+}
+
+.strum-step.is-down { background: rgba(224, 106, 78, 0.15); color: var(--coral-deep); }
+.strum-step.is-up { background: rgba(240, 166, 76, 0.24); color: #8f5210; }
+.strum-step.is-chuck { background: var(--plum); color: #fff6ea; font-size: 1.05rem; }
+.strum-step.is-rest { color: rgba(70, 37, 63, 0.3); font-size: 1.2rem; }
+
+.strum-stage .strum-step.is-on {
+  transform: translateY(-2px) scale(1.08);
+  background: var(--coral);
+  color: #fff8ee;
+  box-shadow: 0 8px 16px -8px rgba(200, 81, 58, 0.9);
+}
+
+.strum-stage .strum-step.is-up.is-on {
+  background: var(--mango);
+  color: #3a2412;
+  box-shadow: 0 8px 16px -8px rgba(190, 120, 30, 0.9);
+}
+
+.strum-stage .strum-step.is-chuck.is-on {
+  background: var(--plum-deep);
+  color: #fff6ea;
+  box-shadow: 0 8px 16px -8px rgba(44, 21, 41, 0.9);
+}
+
+.strum-stage .strum-step.is-rest.is-on {
+  background: transparent;
+  color: var(--coral-deep);
+  box-shadow: inset 0 0 0 2px rgba(224, 106, 78, 0.55);
+  transform: scale(0.94);
+}
+
+.strum-lane.is-empty .strum-step { opacity: 0.6; }
+
+/* Builder steps are buttons */
+
+.strum-editor .strum-beat {
+  padding: 8px 8px 6px;
+  background: var(--paper-soft);
+  border: 1px solid var(--line);
+}
+
+.strum-editor .strum-step {
+  height: 58px;
+  font-size: 1.7rem;
+  cursor: pointer;
+}
+
+.strum-editor .strum-step:hover {
+  transform: translateY(-2px);
+  border-color: var(--coral);
+}
+
+.strum-editor .strum-step.is-rest {
+  border-color: var(--line-strong);
+  border-style: dashed;
+  background: #fff;
+  color: var(--ink-faint);
+}
+
+.strum-editor .strum-step.is-down { border-color: rgba(224, 106, 78, 0.45); }
+.strum-editor .strum-step.is-up { border-color: rgba(240, 166, 76, 0.6); }
+.strum-editor .strum-step.is-chuck { border-color: var(--plum); }
+
+.strum-editor .strum-step:active { transform: scale(0.95); }
+
+/* Stage controls */
+
+.strum-controls {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 16px;
+  row-gap: 10px;
+  width: 100%;
+}
+
+.strum-transport,
+.strum-toggles { grid-column: 1 / -1; }
+
+.strum-controls .control-label { margin-bottom: 4px; }
+
+.strum-controls .control-block h3 { font-size: 1.05rem; }
+
+.strum-controls .range-hint { margin-top: 3px; }
+
+.strum-select {
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 14px;
+  border: 1.5px solid var(--line-strong);
+  background: #fff;
+  font: inherit;
+  font-weight: 800;
+  font-size: 0.86rem;
+  color: var(--plum);
+  cursor: pointer;
+}
+
+.strum-select:focus-visible {
+  outline: 3px solid rgba(224, 106, 78, 0.55);
+  outline-offset: 2px;
+}
+
+.strum-bars {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 9px;
+}
+
+.strum-bars-label {
+  font-size: 0.8rem;
+  font-weight: 800;
+  color: var(--ink-soft);
+  white-space: nowrap;
+}
+
+.strum-bars .segmented {
+  grid-template-columns: repeat(3, 36px);
+  border-radius: 12px;
+}
+
+.strum-bars .segmented button {
+  padding: 6px 0;
+  font-size: 0.88rem;
+}
+
+.strum-toggles {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 14px;
+  padding-top: 0;
+}
+
+.strum-toggles .switch { align-items: flex-start; }
+.strum-toggles .switch-ui { margin-top: 1px; }
+.strum-toggles .switch-text { font-size: 0.88rem; }
+.strum-toggles .switch-text small { font-size: 0.74rem; }
+
+.strum-controls .btn-wide { padding: 13px 24px; }
+.strum-controls .session-note { margin-top: 2px; min-height: 2.9em; }
+.strum-transport { display: grid; gap: 2px; }
+
+/* Builder */
+
+.strum-builder-head { margin-bottom: 14px; }
+
+.strum-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin: 12px 0 16px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--ink-soft);
+}
+
+.strum-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.strum-legend-glyph {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 7px;
+  background: rgba(70, 37, 63, 0.07);
+  font-style: normal;
+  font-weight: 900;
+  font-size: 0.85rem;
+  line-height: 1;
+  color: var(--ink-faint);
+}
+
+.strum-legend-glyph.is-down { background: rgba(224, 106, 78, 0.15); color: var(--coral-deep); }
+.strum-legend-glyph.is-up { background: rgba(240, 166, 76, 0.24); color: #8f5210; }
+.strum-legend-glyph.is-chuck { background: var(--plum); color: #fff6ea; font-size: 0.7rem; }
+
+.strum-save-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px 14px;
+}
+
+.strum-name-wrap {
+  flex: 1 1 210px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.strum-name-label {
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+}
+
+.strum-name {
+  width: 100%;
+  padding: 11px 15px;
+  border-radius: 14px;
+  border: 1.5px solid var(--line-strong);
+  background: #fff;
+  font: inherit;
+  font-weight: 700;
+  font-size: 0.95rem;
+  color: var(--plum);
+}
+
+.strum-name::placeholder { color: var(--ink-faint); font-weight: 600; }
+
+.strum-name:focus-visible {
+  outline: 3px solid rgba(224, 106, 78, 0.55);
+  outline-offset: 2px;
+  border-color: var(--coral);
+}
+
+.strum-builder-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 12px;
+}
+
+.strum-save-btn,
+.strum-ghost-btn {
+  padding: 11px 20px;
+  font-size: 0.9rem;
+}
+
+.strum-clear-btn { padding: 6px 4px; }
+
 /* ---------- Chord diagram SVG parts ---------- */
 
 .dg-string { stroke: rgba(70, 37, 63, 0.38); stroke-width: 1.3; }
@@ -4263,7 +4935,28 @@ input[type="range"]::-moz-range-thumb {
   .spot-tip { grid-area: tip; margin: 18px 0 0; }
 
   .song-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+  .strum-layout {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "library"
+      "stage"
+      "builder";
+  }
+
+  .strum-stage {
+    position: static;
+    width: 100%;
+    max-width: 620px;
+    margin: 0 auto;
+  }
 }
+
+/* A sticky stage taller than a short laptop window would hide its own controls. */
+@media (max-height: 690px) and (min-width: 1061px) {
+  .strum-stage { position: static; }
+}
+
 
 @media (max-width: 900px) {
   .topbar {
@@ -4290,6 +4983,8 @@ input[type="range"]::-moz-range-thumb {
     padding: 9px 10px;
     text-align: center;
   }
+
+  .strum-stage { scroll-margin-top: 190px; }
 
   .topbar-side { margin-left: auto; gap: 8px; }
 
@@ -4382,10 +5077,50 @@ input[type="range"]::-moz-range-thumb {
   .sheet-practice { width: 100%; }
   .tuner-tips { padding: 22px 22px 24px; }
   .sheet-chip-hint { display: none; }
+
+  .strum-library,
+  .strum-builder { padding: 20px 18px 18px; }
+  .strum-stage { padding: 18px 16px 20px; }
+  .strum-lib-head .section-title,
+  .strum-builder-head .section-title { font-size: 1.38rem; }
+  .strum-lib-sub,
+  .strum-builder-sub { font-size: 0.86rem; }
+  .strum-card { padding: 12px 13px 12px; border-radius: 18px; }
+  .strum-card-name { font-size: 1.06rem; }
+  .strum-hero { grid-template-columns: 1fr; gap: 10px; }
+  .strum-dial-wrap { order: 2; }
+  .strum-hero-main { gap: 7px; }
+  .strum-pick { justify-content: center; }
+  .strum-tip { min-height: 0; text-align: center; }
+  .strum-pick-name { font-size: 1.48rem; }
+  .strum-lane { gap: 6px; }
+  .strum-beat { padding: 6px 5px 4px; border-radius: 14px; }
+  .strum-beat-steps { gap: 4px; }
+  .strum-step { height: 42px; font-size: 1.25rem; border-radius: 10px; }
+  .strum-step.is-chuck { font-size: 0.92rem; }
+  .strum-editor .strum-beat { padding: 6px 5px 5px; }
+  .strum-editor .strum-step { height: 52px; font-size: 1.5rem; }
+  .strum-toggles { grid-template-columns: 1fr; gap: 10px; }
+  .strum-controls { grid-template-columns: 1fr; }
+  .strum-mine-pick { flex-wrap: wrap; gap: 6px 10px; }
+  .strum-mine-pick .strum-mini { flex: 1 1 100%; }
+  .strum-mine-cta { margin-left: auto; }
+  .strum-save-row { align-items: stretch; }
+  .strum-builder-actions { width: 100%; }
+  .strum-save-btn,
+  .strum-ghost-btn { flex: 1 1 auto; }
+}
+
+@media (max-width: 540px) {
+  .strum-cards { grid-template-columns: 1fr; }
+  .strum-builder-actions .strum-save-btn,
+  .strum-builder-actions .strum-ghost-btn { flex: 1 1 100%; }
+  .strum-clear-btn { margin: 0 auto; }
 }
 
 @media (max-width: 420px) {
   .mini-stats { display: none; }
+  .tab { padding: 9px 6px; font-size: 0.88rem; }
   .chord-card svg { width: 64px; }
   .tuner-grid { gap: 12px; }
   .tuner-letter { font-size: 3.2rem; }
