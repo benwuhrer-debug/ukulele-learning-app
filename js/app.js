@@ -79,6 +79,8 @@
     showNext: true,
     custom: ["C", "G", "Am", "F"],
     practiceTab: "belts",   // "belts" or "free"
+    advanced: false,        // Advanced access: every belt and level is open for practice
+    focusBelt: null,        // belt picked in Advanced access (0..19), or null for the first unearned one
     stars: {},              // level key ("unit-level", zero based) -> best stars 0-3
     micCheck: false,        // next belt-path level listens to the microphone instead of trusting
     verified: {},           // level keys finished with the mic check passed
@@ -236,6 +238,8 @@
         learned: Array.isArray(parsed.learned) ? parsed.learned.filter((id) => byId[id]) : [],
         custom: Array.isArray(parsed.custom) ? parsed.custom.filter((id) => byId[id]) : defaults.custom,
         practiceTab: parsed.practiceTab === "free" ? "free" : "belts",
+        advanced: parsed.advanced === true,
+        focusBelt: Number.isInteger(parsed.focusBelt) && parsed.focusBelt >= 0 && parsed.focusBelt < BELTS.length ? parsed.focusBelt : null,
         stars: stars,
         micCheck: parsed.micCheck === true,
         verified: verified,
@@ -384,6 +388,7 @@
       $("#knownFill").style.width = `${pct}%`;
     }
     updateMiniBelt();
+    updateAdvancedButton();
   }
 
   function updateSoundButton() {
@@ -428,9 +433,10 @@
     return q.difficulty && QUESTS[q.difficulty] ? QUESTS[q.difficulty].tasks : [];
   }
 
-  // Quest EXP always goes to the belt you are earning right now.
+  // Quest EXP always goes to the belt you are working on right now: the belt
+  // you picked in Advanced access, or the first belt you have not earned yet.
   function questTargetUnit() {
-    return Math.max(0, Math.min(BELTS.length - 1, activeUnitIndex()));
+    return Math.max(0, Math.min(BELTS.length - 1, workingUnitIndex()));
   }
 
   function beltExpOf(unit) {
@@ -924,12 +930,36 @@
     return n;
   }
 
-  function beltsEarned() {
-    return Math.min(BELTS.length, Math.floor(masteredCount() / LEVELS_PER_BELT));
+  // A belt is earned when all 8 of its levels have 2 stars or more. In normal
+  // play that is always a tidy run from White upwards; with Advanced access a
+  // player can earn belts out of order, so every belt is counted on its own.
+  function beltEarned(unit) {
+    return unitMastered(unit) >= LEVELS_PER_BELT;
   }
 
+  function beltsEarned() {
+    let n = 0;
+    for (let u = 0; u < BELTS.length; u++) if (beltEarned(u)) n += 1;
+    return n;
+  }
+
+  // The highest belt earned so far (the one shown in the top bar), or -1.
+  function highestEarnedUnit() {
+    for (let u = BELTS.length - 1; u >= 0; u--) if (beltEarned(u)) return u;
+    return -1;
+  }
+
+  // The first belt still waiting to be earned (Black once all 20 are done).
   function activeUnitIndex() {
-    return Math.min(beltsEarned(), BELTS.length - 1);
+    for (let u = 0; u < BELTS.length; u++) if (!beltEarned(u)) return u;
+    return BELTS.length - 1;
+  }
+
+  // The belt the learner is working on: the one they picked in the belt path
+  // while Advanced access is on, otherwise the first belt not yet earned.
+  function workingUnitIndex() {
+    if (store.advanced && viewUnit >= 0 && viewUnit < BELTS.length) return viewUnit;
+    return activeUnitIndex();
   }
 
   function unitLevels(u) {
@@ -941,6 +971,7 @@
   }
 
   function isLevelUnlocked(lv) {
+    if (store.advanced) return true;
     const active = activeUnitIndex();
     if (lv.unitIndex < active) return true;
     if (lv.unitIndex > active) return false;
@@ -959,8 +990,13 @@
   }
 
   // Jump to the level a learner should do next (first unmastered one in the active belt).
+  // With Advanced access the belt picked in the belt path is kept.
   function ensureSelection() {
-    viewUnit = activeUnitIndex();
+    if (store.advanced && Number.isInteger(store.focusBelt) && store.focusBelt >= 0 && store.focusBelt < BELTS.length) {
+      viewUnit = store.focusBelt;
+    } else {
+      viewUnit = activeUnitIndex();
+    }
     selectedLevelKey = defaultLevelForUnit(viewUnit);
   }
 
@@ -1195,13 +1231,17 @@
     const text = $("#miniBeltText");
     if (!band || !text) return;
     const earned = beltsEarned();
-    const belt = earned > 0 ? BELTS[earned - 1] : BELTS[0];
+    // The highest belt earned so far is the one shown in the top bar.
+    const top = highestEarnedUnit();
+    const belt = top >= 0 ? BELTS[top] : BELTS[0];
     band.style.background = belt.colour;
     band.style.borderColor = beltInk(belt.colour) === "#2d1d28" ? "rgba(70,37,63,.28)" : "transparent";
-    text.textContent = earned > 0 ? `${belt.name} belt` : `Next: ${belt.name}`;
+    text.textContent = top >= 0 ? `${belt.name} belt` : `Next: ${belt.name}`;
     const holder = $("#miniBelt");
     if (holder) {
-      const label = earned > 0 ? `Your belt: ${belt.name}. ${BELTS.length - earned} still to collect.` : `Next belt: ${belt.name}.`;
+      const label = top >= 0
+        ? (earned >= BELTS.length ? `Your belt: ${belt.name}. All twenty belts earned.` : `Your belt: ${belt.name}. ${BELTS.length - earned} still to collect.`)
+        : `Next belt: ${belt.name}.`;
       holder.title = label;
       holder.setAttribute("aria-label", label);
     }
@@ -1215,18 +1255,46 @@
     const earned = beltsEarned();
     const active = activeUnitIndex();
     const done = earned >= BELTS.length;
-    const masteredHere = done ? LEVELS_PER_BELT : masteredCount() - earned * LEVELS_PER_BELT;
-    const target = BELTS[active];
-    const owned = earned > 0 ? BELTS[earned - 1] : null;
+    const advanced = store.advanced === true;
+    // Normal play always looks at the belt being earned. With Advanced access
+    // the header follows the belt picked in the strip, so the title, the bar
+    // and the belt EXP target always describe the belt on screen.
+    const focus = advanced ? Math.min(Math.max(viewUnit, 0), BELTS.length - 1) : active;
+    const focusEarned = beltEarned(focus);
+    const masteredHere = unitMastered(focus);
+    const target = BELTS[focus];
+    const topEarned = highestEarnedUnit();
+    const owned = !advanced && topEarned >= 0 ? BELTS[topEarned] : null;
     const hero = owned || target;
+
+    let kicker, title, sub;
+    if (done) {
+      kicker = "Every belt earned";
+      title = "Twenty belts. One very good ukulele player.";
+      sub = "Nothing left to prove. Keep playing for the joy of it.";
+    } else if (advanced) {
+      kicker = focusEarned ? "Your belt collection" : "Advanced access";
+      title = focusEarned ? `${target.name} belt earned` : `${target.name} belt is waiting`;
+      sub = focusEarned
+        ? `${LEVELS_PER_BELT} of ${LEVELS_PER_BELT} levels mastered in this belt`
+        : `${masteredHere} of ${LEVELS_PER_BELT} levels towards ${target.name} belt`;
+    } else if (owned) {
+      kicker = "Your belt collection";
+      title = `${owned.name} belt earned`;
+      sub = `${masteredHere} of ${LEVELS_PER_BELT} levels towards ${target.name} belt`;
+    } else {
+      kicker = "Your first belt";
+      title = `${target.name} belt is waiting`;
+      sub = `${masteredHere} of ${LEVELS_PER_BELT} levels towards ${target.name} belt`;
+    }
 
     next.innerHTML = `
       <div class="belt-next-main">
         <span class="belt-swatch belt-swatch-lg" style="--belt:${hero.colour};--belt-ink:${beltInk(hero.colour)}" aria-hidden="true"><span class="belt-knot"></span></span>
         <div class="belt-next-copy">
-          <p class="belt-next-kicker">${done ? "Every belt earned" : owned ? "Your belt collection" : "Your first belt"}</p>
-          <p class="belt-next-title">${done ? "Twenty belts. One very good ukulele player." : owned ? `${owned.name} belt earned` : `${target.name} belt is waiting`}</p>
-          <p class="belt-next-sub">${done ? "Nothing left to prove. Keep playing for the joy of it." : `${masteredHere} of ${LEVELS_PER_BELT} levels towards ${target.name} belt`}</p>
+          <p class="belt-next-kicker">${kicker}</p>
+          <p class="belt-next-title">${title}</p>
+          <p class="belt-next-sub">${sub}</p>
         </div>
       </div>
       <div class="belt-next-bar">
@@ -1235,12 +1303,12 @@
       </div>`;
 
     track.innerHTML = BELTS.map((b, i) => {
-      const has = i < earned;
-      const current = i === active && !done;
-      const locked = !has && !current;
+      const has = beltEarned(i);
+      const current = advanced ? (i === focus && !done && !has) : (i === active && !done);
+      const locked = !advanced && !has && !current;
       const selected = i === viewUnit;
       const maxed = beltExpOf(i) >= BELT_EXP_MAX;
-      const state = has ? "Earned" : current ? "In progress" : i > active ? "Locked" : "Open";
+      const state = has ? "Earned" : current ? "In progress" : locked ? "Locked" : "Open";
       return `
         <li class="belt-item">
           <button type="button" class="belt-btn${has ? " is-earned" : ""}${current ? " is-current" : ""}${locked ? " is-locked" : ""}${selected ? " is-selected" : ""}${maxed ? " is-maxed" : ""}" data-belt="${i}" style="--belt:${b.colour};--belt-ink:${beltInk(b.colour)}" aria-label="${b.name} belt, unit ${i + 1}: ${escapeHtml(b.title)}. ${state}.${maxed ? " Belt EXP maxed." : ""}" aria-pressed="${selected}" title="${b.name} belt: ${escapeHtml(b.title)}${maxed ? " · Max EXP ★" : ""}">
@@ -1263,9 +1331,9 @@
     const earned = beltsEarned();
     const active = activeUnitIndex();
     const done = earned >= BELTS.length;
-    const hasBelt = u < earned || done;
-    const isActiveUnit = u === active && !done;
-    const unitLocked = !hasBelt && !isActiveUnit && u > active;
+    const hasBelt = beltEarned(u);
+    const isWorking = u === workingUnitIndex() && !done;
+    const unitLocked = !store.advanced && !hasBelt && !isWorking && u > active;
 
     // Belt EXP from daily quests. Maxing the bar earns the belt's golden crest
     // and a Star Polish token; while the belt is already maxed, further quest
@@ -1273,7 +1341,7 @@
     const exp = beltExpOf(u);
     const expMaxed = exp >= BELT_EXP_MAX;
     const expPct = Math.round((exp / BELT_EXP_MAX) * 100);
-    const expNote = isActiveUnit
+    const expNote = isWorking
       ? (expMaxed ? ((store.polish || 0) > 0 ? "Maxed · Star Polish ready" : "Maxed · quests pay Bonus Stars") : "Daily quests fill this bar")
       : (expMaxed ? "Maxed · Belt Bonus earned" : "From daily quests");
 
@@ -1336,7 +1404,200 @@
         </div>
       </div>
       <ol class="level-list" aria-label="Levels in unit ${u + 1}, ${escapeHtml(belt.title)}">${rows}</ol>
-      <p class="unit-foot">${unitLocked ? `Locked for now. Earn the ${BELTS[active].name} belt to open this unit.` : done ? "All belts earned. Replay any level to polish your stars." : hasBelt ? "Belt earned. Replay any level to polish your stars, or pick the next belt above." : "In progress. Finish a level to unlock the next; two stars or more counts towards this belt."}</p>`;
+      <p class="unit-foot">${unitLocked ? `Locked for now. Earn the ${BELTS[active].name} belt to open this unit.` : done ? "All belts earned. Replay any level to polish your stars." : hasBelt ? "Belt earned. Replay any level to polish your stars, or pick the next belt above." : store.advanced && !isWorking ? "Open with Advanced access. Finish all 8 levels with two stars or more to earn this belt." : "In progress. Finish a level to unlock the next; two stars or more counts towards this belt."}</p>`;
+  }
+
+  /* ---- Advanced: unlock belts, jump to any belt, reset progress ---- */
+
+  function updateAdvancedButton() {
+    const btn = $("#advancedBtn");
+    if (!btn) return;
+    const on = store.advanced === true;
+    btn.classList.toggle("is-on", on);
+    btn.title = on
+      ? "Advanced. Advanced access is on: every belt and level is open."
+      : "Advanced: unlock future belts, jump to any belt, or reset progress";
+    btn.setAttribute("aria-label", on ? "Advanced. Advanced access is on." : "Advanced");
+  }
+
+  let advancedConfirmReset = false;
+  let lastAdvancedFocus = null;
+
+  function openAdvancedDialog() {
+    const dialog = $("#advancedDialog");
+    if (!dialog || !dialog.hidden) return;
+    if (practice.running) stopPractice(true);
+    advancedConfirmReset = false;
+    lastAdvancedFocus = document.activeElement && document.activeElement !== document.body ? document.activeElement : null;
+    dialog.hidden = false;
+    renderAdvancedDialog();
+    focusAdvanced("#advancedUnlock");
+  }
+
+  function closeAdvancedDialog() {
+    const dialog = $("#advancedDialog");
+    if (!dialog || dialog.hidden) return;
+    dialog.hidden = true;
+    dialog.innerHTML = "";
+    advancedConfirmReset = false;
+    const back = lastAdvancedFocus && document.contains(lastAdvancedFocus) ? lastAdvancedFocus : $("#advancedBtn");
+    if (back && typeof back.focus === "function") back.focus();
+  }
+
+  function focusAdvanced(selector) {
+    const dialog = $("#advancedDialog");
+    if (!dialog || dialog.hidden) return;
+    const target = $(selector, dialog);
+    if (target) target.focus();
+  }
+
+  function renderAdvancedDialog() {
+    const dialog = $("#advancedDialog");
+    if (!dialog || dialog.hidden) return;
+    const focus = workingUnitIndex();
+    const earnedCount = beltsEarned();
+    const belts = BELTS.map((b, i) => {
+      const has = beltEarned(i);
+      const isFocus = i === focus;
+      const state = isFocus ? "Current belt" : has ? "Earned" : `${unitMastered(i)} / ${LEVELS_PER_BELT} levels`;
+      return `
+        <button type="button" class="advanced-belt${has ? " is-earned" : ""}${isFocus ? " is-focus" : ""}" data-advanced-belt="${i}" style="--belt:${b.colour};--belt-ink:${beltInk(b.colour)}" aria-label="Set progress to ${b.name} belt${isFocus ? ", your current belt" : has ? ", already earned" : ""}" aria-pressed="${isFocus}" title="Set progress to ${b.name} belt">
+          <span class="belt-band" aria-hidden="true"><span class="belt-knot"></span>${has ? `<span class="belt-tick">✓</span>` : ""}</span>
+          <span class="belt-name">${b.name}</span>
+          <span class="advanced-belt-state">${state}</span>
+        </button>`;
+    }).join("");
+
+    const unlockNote = store.advanced
+      ? `On. Every belt and level is open to practise. Quests and Belt EXP go to the <strong>${escapeHtml(BELTS[focus].name)}</strong> belt picked in the belt path.`
+      : "Off. Belts open in order: finish all 8 levels of a belt with two stars or more to earn it and open the next.";
+
+    const resetBlock = advancedConfirmReset
+      ? `<div class="advanced-confirm" role="alertdialog" aria-label="Confirm reset">
+           <p><strong>Reset all progress for good?</strong> Stars, earned belts, Belt EXP, Bonus Stars, Star Polish, practice minutes, streak and known chords will be wiped. This cannot be undone.</p>
+           <div class="advanced-confirm-actions">
+             <button class="btn btn-primary advanced-danger-btn" type="button" data-advanced-reset-confirm>Yes, reset everything</button>
+             <button class="btn btn-ghost" type="button" data-advanced-reset-cancel>Keep my progress</button>
+           </div>
+         </div>`
+      : `<button class="btn btn-ghost advanced-reset-btn" type="button" data-advanced-reset>Reset progress</button>`;
+
+    dialog.innerHTML = `
+      <div class="result-card advanced-card" role="dialog" aria-modal="true" aria-labelledby="advancedTitle">
+        <button class="result-close" type="button" data-advanced-close aria-label="Close Advanced">×</button>
+        <p class="result-kicker">Practice room · Advanced</p>
+        <h2 class="result-title" id="advancedTitle">Advanced</h2>
+        <p class="advanced-lede">Already playing? Open every belt for practice, jump to the belt that matches your level, or start again from scratch.</p>
+
+        <section class="advanced-section">
+          <h3 class="advanced-h">Unlock future belts</h3>
+          <label class="switch advanced-switch">
+            <input type="checkbox" id="advancedUnlock"${store.advanced ? " checked" : ""}>
+            <span class="switch-ui" aria-hidden="true"></span>
+            <span class="switch-text">Unlock every belt and level <small>All 20 belts and 160 levels open to practise, in any order</small></span>
+          </label>
+          <p class="advanced-note">${unlockNote}</p>
+        </section>
+
+        <section class="advanced-section">
+          <h3 class="advanced-h">Set progress to any belt</h3>
+          <p class="advanced-note">Tap the belt you are at. Belts before it count as earned with 2 stars per level; belts after it lock again and their stars are cleared. <strong>${earnedCount} of ${BELTS.length}</strong> belts earned right now.</p>
+          <div class="advanced-belts" role="group" aria-label="Set progress to a belt">${belts}</div>
+        </section>
+
+        <section class="advanced-section advanced-reset">
+          <h3 class="advanced-h">Reset progress</h3>
+          <p class="advanced-note">Wipes stars, belts, Belt EXP, Bonus Stars, Star Polish, practice minutes, streak and known chords, and switches Advanced access off. Your settings and saved strum patterns stay.</p>
+          ${resetBlock}
+        </section>
+      </div>`;
+  }
+
+  // Advanced access: open every belt and level without marking anything earned.
+  function setAdvancedAccess(on) {
+    if (practice.running) stopPractice(true);
+    store.advanced = !!on;
+    if (store.advanced) {
+      store.focusBelt = Math.min(Math.max(viewUnit, 0), BELTS.length - 1);
+    } else {
+      store.focusBelt = null;
+    }
+    saveStore();
+    ensureSelection();
+    updateStats();
+    refreshPracticeUI();
+    renderAdvancedDialog();
+    toast(store.advanced
+      ? "Advanced access on. Every belt and level is open."
+      : "Advanced access off. Belts unlock in order again.");
+  }
+
+  // Places the learner at the start of any belt: belts before it count as
+  // earned (2 stars per level), that belt keeps any partial progress (or
+  // starts fresh if it was already earned), and everything after it clears.
+  function setProgressToBelt(n) {
+    if (!(n >= 0 && n < BELTS.length)) return;
+    if (practice.running) stopPractice(true);
+    const stars = {};
+    const verified = {};
+    for (let u = 0; u < BELTS.length; u++) {
+      const alreadyEarned = beltEarned(u);
+      unitLevels(u).forEach((lv) => {
+        const had = levelBest(lv.key);
+        const wasVerified = isVerified(lv.key) && had >= 2;
+        if (u < n) {
+          stars[lv.key] = Math.max(2, had);
+          if (wasVerified) verified[lv.key] = true;
+        } else if (u === n && !alreadyEarned) {
+          if (had > 0) stars[lv.key] = had;
+          if (wasVerified) verified[lv.key] = true;
+        }
+      });
+    }
+    store.stars = stars;
+    store.verified = verified;
+    store.focusBelt = n;
+    memoryMode = false;
+    closeResult();
+    ensureSelection();
+    saveStore();
+    updateStats();
+    refreshPracticeUI();
+    renderAdvancedDialog();
+    focusAdvanced(`[data-advanced-belt="${n}"]`);
+    const name = BELTS[n].name;
+    toast(n === 0 ? "Progress set to White belt. A fresh start from the top." : `Progress set to ${name} belt. ${plural(n, "belt")} before it now count as earned.`);
+  }
+
+  // Wipes learning progress only: settings, the free strum loop and saved
+  // custom strum patterns stay.
+  function resetProgress() {
+    if (practice.running) stopPractice(true);
+    if (strumRoom.running) stopStrum(true);
+    store.stars = {};
+    store.verified = {};
+    store.learned = [];
+    store.seconds = 0;
+    store.sessions = 0;
+    store.streak = 0;
+    store.lastDay = null;
+    store.beltExp = {};
+    store.bonusStars = 0;
+    store.polish = 0;
+    store.advanced = false;
+    store.focusBelt = null;
+    store.quests = null;
+    ensureQuestDay();
+    viewUnit = 0;
+    selectedLevelKey = null;
+    memoryMode = false;
+    closeResult();
+    saveStore();
+    updateStats();
+    renderSpotlight(false);
+    renderGrid();
+    applyPracticeTab();
+    toast("Progress reset. White belt, clean slate.");
   }
 
   /* ---- free strum controls ---- */
@@ -2048,7 +2309,7 @@
     const lv = practice.level;
     const fromMemory = practice.memory;
     const prev = levelBest(lv.key);
-    const earnedBefore = beltsEarned();
+    const beltWasEarned = beltEarned(lv.unitIndex);
     const run = practice.micRun || null;
     const verdict = run ? micVerdict(run) : null;
 
@@ -2087,13 +2348,16 @@
     saveStore();
     updateStats();
 
-    const earnedAfter = beltsEarned();
     ensureSelection();
     renderQuestBoard();
     renderBeltPath();
     renderBeltPanel();
     updateStageChrome();
-    showResult(lv, stars, prev, earnedBefore, earnedAfter, verdict, { polished: polished, questEvents: allQuestEvents });
+    // A belt is newly earned when this run completes its 8th mastered level.
+    // Checking the belt itself (not just the count) keeps this right when
+    // Advanced access lets belts be earned out of order.
+    const newlyEarnedBelt = !beltWasEarned && beltEarned(lv.unitIndex) ? BELTS[lv.unitIndex] : null;
+    showResult(lv, stars, prev, verdict, { polished: polished, questEvents: allQuestEvents, earnedBelt: newlyEarnedBelt });
   }
 
   function closeResult() {
@@ -2142,21 +2406,26 @@
       </div>`;
   }
 
-  function showResult(lv, stars, prev, earnedBefore, earnedAfter, verdict, bonus) {
+  function showResult(lv, stars, prev, verdict, bonus) {
     const overlay = $("#levelResult");
     if (!overlay) return;
     const belt = BELTS[lv.unitIndex];
-    const earnedBelt = earnedAfter > earnedBefore ? BELTS[earnedAfter - 1] : null;
-    const doneAll = earnedAfter >= BELTS.length;
     const extra = bonus || {};
+    const earnedBelt = extra.earnedBelt || null;
+    const doneAll = beltsEarned() >= BELTS.length;
     const polished = extra.polished === true;
     const questEvents = Array.isArray(extra.questEvents) ? extra.questEvents : [];
     const heading = stars === 3
       ? (polished ? "Three stars. Polished by your Belt Bonus!" : "Three stars. Played from memory!")
       : "Two stars. Level mastered!";
     const note = prev > stars ? ` · your best of ${prev} still counts` : "";
-    const nextBelt = doneAll ? null : BELTS[Math.min(earnedAfter, BELTS.length - 1)];
-    const masteredInUnit = doneAll ? LEVELS_PER_BELT : masteredCount() - earnedAfter * LEVELS_PER_BELT;
+    // The progress bar under the result points at the belt just earned, the
+    // next belt waiting in order, or the belt being played in Advanced access.
+    const nextUnit = activeUnitIndex();
+    const nextBelt = doneAll ? null : BELTS[nextUnit];
+    const showUnit = !doneAll && !earnedBelt && store.advanced ? lv.unitIndex : nextUnit;
+    const nextName = BELTS[showUnit].name;
+    const masteredInUnit = doneAll ? LEVELS_PER_BELT : unitMastered(showUnit);
 
     overlay.innerHTML = `
       <div class="result-card" role="dialog" aria-modal="true" aria-labelledby="resultTitle">
@@ -2182,12 +2451,12 @@
             <div class="result-belt-copy">
               <p class="result-belt-kicker">New belt unlocked</p>
               <p class="result-belt-name">${earnedBelt.name} belt</p>
-              <p class="result-belt-sub">Unit ${earnedAfter} complete: ${escapeHtml(earnedBelt.title)}</p>
+              <p class="result-belt-sub">Unit ${lv.unitIndex + 1} complete: ${escapeHtml(earnedBelt.title)}</p>
             </div>
           </div>` : ""}
         ${doneAll ? `<p class="result-note">All twenty belts are yours, from White all the way to Black. Extraordinary.</p>` : `
           <div class="result-progress">
-            <div class="result-progress-top"><span>${earnedBelt ? "Next belt" : "Towards your next belt"}: ${nextBelt.name}</span><span>${masteredInUnit} / ${LEVELS_PER_BELT}</span></div>
+            <div class="result-progress-top"><span>${earnedBelt ? "Next belt" : "Towards your next belt"}: ${escapeHtml(nextName)}</span><span>${masteredInUnit} / ${LEVELS_PER_BELT}</span></div>
             <div class="track"><div class="fill" style="width:${Math.round((masteredInUnit / LEVELS_PER_BELT) * 100)}%"></div></div>
           </div>`}
         <div class="result-actions">
@@ -3169,6 +3438,13 @@
       viewUnit = Number(btn.dataset.belt);
       selectedLevelKey = defaultLevelForUnit(viewUnit);
       memoryMode = false;
+      // With Advanced access the belt picked here is the one you are working
+      // on: it drives the belt header and where quest EXP goes.
+      if (store.advanced) {
+        store.focusBelt = viewUnit;
+        saveStore();
+        renderQuestBoard();
+      }
       renderBeltPath();
       renderBeltPanel();
       updateStageChrome();
@@ -3338,6 +3614,37 @@
       const pick = event.target.closest("[data-quest-pick]");
       if (pick && !pick.disabled) chooseQuestDifficulty(pick.dataset.questPick);
     });
+    // advanced: everything that changes belts lives behind the Advanced button
+    $("#advancedBtn").addEventListener("click", openAdvancedDialog);
+    $("#advancedDialog").addEventListener("click", (event) => {
+      const dialog = $("#advancedDialog");
+      if (event.target === dialog || event.target.closest("[data-advanced-close]")) { closeAdvancedDialog(); return; }
+      const beltBtn = event.target.closest("[data-advanced-belt]");
+      if (beltBtn) { setProgressToBelt(Number(beltBtn.dataset.advancedBelt)); return; }
+      if (event.target.closest("[data-advanced-reset]")) {
+        advancedConfirmReset = true;
+        renderAdvancedDialog();
+        focusAdvanced("[data-advanced-reset-confirm]");
+        return;
+      }
+      if (event.target.closest("[data-advanced-reset-cancel]")) {
+        advancedConfirmReset = false;
+        renderAdvancedDialog();
+        focusAdvanced("[data-advanced-reset]");
+        return;
+      }
+      if (event.target.closest("[data-advanced-reset-confirm]")) {
+        resetProgress();
+        closeAdvancedDialog();
+      }
+    });
+    $("#advancedDialog").addEventListener("change", (event) => {
+      if (event.target && event.target.id === "advancedUnlock") {
+        setAdvancedAccess(event.target.checked);
+        focusAdvanced("#advancedUnlock");
+      }
+    });
+
     // midnight can pass while the app stays open: roll the board over, and when
     // the learner comes back to the app offer the new day's picker.
     setInterval(() => {
@@ -3354,6 +3661,8 @@
         if (["input", "button", "textarea", "select", "a"].includes(tag) || event.target.isContentEditable) return;
         const questDialog = $("#questDialog");
         if (questDialog && !questDialog.hidden) return;
+        const advancedDialog = $("#advancedDialog");
+        if (advancedDialog && !advancedDialog.hidden) return;
         const result = $("#levelResult");
         if (result && !result.hidden) return;
         event.preventDefault();
@@ -3365,11 +3674,15 @@
         if (["input", "button", "textarea", "select", "a"].includes(tag) || event.target.isContentEditable) return;
         const questDialog = $("#questDialog");
         if (questDialog && !questDialog.hidden) return;
+        const advancedDialog = $("#advancedDialog");
+        if (advancedDialog && !advancedDialog.hidden) return;
         event.preventDefault();
         if (strumRoom.running) stopStrum(true);
         else startStrumPractice();
       }
       if (event.key === "Escape") {
+        const advancedDialog = $("#advancedDialog");
+        if (advancedDialog && !advancedDialog.hidden) { closeAdvancedDialog(); return; }
         const questDialog = $("#questDialog");
         if (questDialog && !questDialog.hidden) { closeQuestDialog(); return; }
         const result = $("#levelResult");

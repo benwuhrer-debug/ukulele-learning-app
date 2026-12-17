@@ -2050,6 +2050,61 @@ input[type="range"]::-moz-range-thumb {
   text-underline-offset: 3px;
 }
 
+/* Advanced: the belt header plus the button that opens belt controls */
+
+.belt-path-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+}
+
+.belt-path-head .belt-next {
+  flex: 1 1 520px;
+  min-width: 0;
+}
+
+.advanced-btn {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 9px 16px 9px 13px;
+  border-radius: 999px;
+  border: 1.5px dashed var(--line-strong);
+  background: rgba(255, 253, 249, 0.75);
+  font-weight: 800;
+  font-size: 0.84rem;
+  color: var(--plum);
+  transition: background 0.2s, border-color 0.2s, transform 0.2s var(--ease), color 0.2s;
+}
+
+.advanced-btn svg { width: 17px; height: 17px; }
+
+.advanced-btn:hover {
+  background: #fff;
+  border-color: var(--plum);
+  border-style: solid;
+  transform: translateY(-1px);
+}
+
+.advanced-btn.is-on {
+  border-style: solid;
+  border-color: var(--coral);
+  background: #fff4ec;
+  color: var(--coral-deep);
+}
+
+.advanced-btn.is-on::after {
+  content: "";
+  width: 7px;
+  height: 7px;
+  margin-left: 1px;
+  border-radius: 50%;
+  background: var(--coral);
+  box-shadow: 0 0 0 3px rgba(224, 106, 78, 0.18);
+}
+
 /* ---------- Unit panel & levels ---------- */
 
 .unit-panel {
@@ -3573,6 +3628,166 @@ input[type="range"]::-moz-range-thumb {
   .quest-option-tasks { gap: 3px; }
 }
 
+/* ---------- Advanced dialog: unlock belts, jump to a belt, reset ---------- */
+
+.advanced-card {
+  width: min(760px, 100%);
+  padding: 32px 30px 26px;
+  text-align: left;
+}
+
+.advanced-card .result-title { font-size: clamp(1.8rem, 3.4vw, 2.3rem); }
+
+.advanced-lede {
+  margin: 8px 0 18px;
+  font-size: 0.93rem;
+  font-weight: 600;
+  line-height: 1.55;
+  color: var(--ink-soft);
+}
+
+.advanced-section {
+  padding: 18px 0 2px;
+  border-top: 1px dashed var(--line-strong);
+}
+
+.advanced-section + .advanced-section { margin-top: 16px; }
+
+.advanced-h {
+  margin: 0 0 10px;
+  font-family: var(--display);
+  font-weight: 600;
+  font-size: 1.25rem;
+  line-height: 1.2;
+  color: var(--plum);
+}
+
+.advanced-note {
+  margin: 8px 0 0;
+  font-size: 0.84rem;
+  font-weight: 600;
+  line-height: 1.55;
+  color: var(--ink-soft);
+}
+
+.advanced-note strong { color: var(--plum); font-weight: 800; }
+
+.advanced-switch {
+  align-items: flex-start;
+  padding: 12px 14px;
+  border-radius: 18px;
+  background: var(--paper-soft);
+  border: 1.5px solid var(--line);
+}
+
+.advanced-switch .switch-ui { margin-top: 1px; }
+.advanced-switch .switch-text { font-size: 0.98rem; }
+.advanced-switch .switch-text small { margin-top: 2px; font-size: 0.8rem; }
+
+.advanced-belts {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.advanced-belt {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  padding: 9px 6px 7px;
+  border-radius: 15px;
+  border: 1.5px solid var(--line);
+  background: var(--paper-soft);
+  transition: transform 0.18s var(--ease), border-color 0.18s, background 0.18s, box-shadow 0.18s;
+}
+
+.advanced-belt:hover {
+  transform: translateY(-2px);
+  border-color: var(--coral);
+  background: #fff;
+}
+
+.advanced-belt .belt-band {
+  width: 100%;
+  max-width: 58px;
+  height: 20px;
+  border-radius: 6px;
+  transition: box-shadow 0.18s, opacity 0.18s;
+}
+
+.advanced-belt .belt-name {
+  font-size: 0.76rem;
+  font-weight: 800;
+  color: var(--plum);
+}
+
+.advanced-belt-state {
+  font-size: 0.64rem;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  color: var(--ink-faint);
+  white-space: nowrap;
+}
+
+.advanced-belt.is-earned .advanced-belt-state { color: #2c6b5f; }
+
+.advanced-belt.is-focus {
+  border-color: var(--coral);
+  background: #fff4ec;
+  box-shadow: 0 0 0 3px rgba(224, 106, 78, 0.14);
+}
+
+.advanced-belt.is-focus .advanced-belt-state { color: var(--coral-deep); }
+
+.advanced-belt.is-focus .belt-band {
+  box-shadow: 0 0 0 2px #fff4ec, 0 0 0 4px var(--coral), 0 6px 12px -3px rgba(200, 81, 58, 0.5);
+}
+
+.advanced-reset { padding-bottom: 4px; }
+
+.advanced-reset-btn {
+  margin-top: 12px;
+  padding: 10px 20px;
+  font-size: 0.88rem;
+  color: var(--coral-deep);
+  border-color: rgba(200, 81, 58, 0.4);
+}
+
+.advanced-reset-btn:hover {
+  border-color: var(--coral-deep);
+  background: #fff4ec;
+  color: var(--coral-deep);
+}
+
+.advanced-confirm {
+  margin-top: 12px;
+  padding: 14px 16px;
+  border-radius: 18px;
+  border: 1.5px solid rgba(200, 81, 58, 0.45);
+  background: #fff1ea;
+  animation: cardIn 0.3s var(--ease) both;
+}
+
+.advanced-confirm p {
+  font-size: 0.86rem;
+  font-weight: 600;
+  line-height: 1.55;
+  color: var(--ink-soft);
+}
+
+.advanced-confirm p strong { color: var(--coral-deep); font-weight: 800; }
+
+.advanced-confirm-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.advanced-confirm-actions .btn { padding: 11px 20px; font-size: 0.9rem; }
+
 /* ---------- Songs ---------- */
 
 .song-toolbar {
@@ -5058,6 +5273,11 @@ input[type="range"]::-moz-range-thumb {
   .belt-next-title { font-size: 1.24rem; }
   .belt-swatch-lg { width: 52px; height: 30px; }
   .belt-track { margin-top: 14px; padding-top: 13px; }
+  .belt-path-head .belt-next { flex-basis: 100%; }
+  .advanced-btn { width: 100%; justify-content: center; padding: 10px 16px; }
+  .advanced-card { padding: 28px 18px 20px; border-radius: 26px; max-height: none; overflow-y: visible; }
+  .advanced-belts { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .advanced-confirm-actions .btn { flex: 1 1 100%; }
   .unit-panel { padding: 20px 12px 14px; }
   .unit-head { padding: 0 4px; }
   .level-list { grid-template-columns: 1fr; }
@@ -5129,6 +5349,7 @@ input[type="range"]::-moz-range-thumb {
   .unit-state { display: none; }
   .belt-next-bar { min-width: 0; }
   .result-actions .btn { flex-basis: 100%; }
+  .advanced-belts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 @media (prefers-reduced-motion: reduce) {

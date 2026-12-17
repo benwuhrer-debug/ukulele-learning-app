@@ -168,7 +168,13 @@
     <section class="quest-board card" id="questBoard" aria-label="Daily quests"><!-- filled by JS --></section>
 
     <section class="belt-path card" id="beltPath" aria-label="Your belt journey">
-      <div class="belt-next" id="beltNext"><!-- filled by JS --></div>
+      <div class="belt-path-head">
+        <div class="belt-next" id="beltNext"><!-- filled by JS --></div>
+        <button class="advanced-btn" type="button" id="advancedBtn" aria-haspopup="dialog" aria-controls="advancedDialog" title="Advanced: unlock future belts, jump to any belt, or reset progress">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 6h7m4 0h3M3 14h3m4 0h7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" fill="none"/><circle cx="12" cy="6" r="2.1" stroke="currentColor" stroke-width="1.8" fill="none"/><circle cx="8" cy="14" r="2.1" stroke="currentColor" stroke-width="1.8" fill="none"/></svg>
+          <span>Advanced</span>
+        </button>
+      </div>
       <ol class="belt-track" id="beltTrack"><!-- filled by JS --></ol>
     </section>
 
@@ -491,6 +497,8 @@
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <div class="quest-dialog" id="questDialog" hidden><!-- daily quest difficulty picker, filled by JS --></div>
+
+<div class="quest-dialog" id="advancedDialog" hidden><!-- Advanced belt controls, filled by JS --></div>
 
 <div class="level-result" id="levelResult" hidden><!-- result card filled by JS --></div>
 
