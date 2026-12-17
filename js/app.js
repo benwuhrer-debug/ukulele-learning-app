@@ -80,7 +80,8 @@
     custom: ["C", "G", "Am", "F"],
     practiceTab: "belts",   // "belts" or "free"
     advanced: false,        // Advanced access: every belt and level is open for practice
-    focusBelt: null,        // belt picked in Advanced access (0..19), or null for the first unearned one
+    easy: false,            // Easy mode (Advanced panel only): every belt open, every level short, slow and lenient
+    focusBelt: null,        // belt picked in Advanced access or Easy mode (0..19), or null for the first unearned one
     stars: {},              // level key ("unit-level", zero based) -> best stars 0-3
     micCheck: false,        // next belt-path level listens to the microphone instead of trusting
     verified: {},           // level keys finished with the mic check passed
@@ -239,6 +240,7 @@
         custom: Array.isArray(parsed.custom) ? parsed.custom.filter((id) => byId[id]) : defaults.custom,
         practiceTab: parsed.practiceTab === "free" ? "free" : "belts",
         advanced: parsed.advanced === true,
+        easy: parsed.easy === true,
         focusBelt: Number.isInteger(parsed.focusBelt) && parsed.focusBelt >= 0 && parsed.focusBelt < BELTS.length ? parsed.focusBelt : null,
         stars: stars,
         micCheck: parsed.micCheck === true,
@@ -924,9 +926,40 @@
 
   function levelBest(key) { return store.stars[key] || 0; }
 
+  /* ---- Easy mode (switched on only from the Advanced panel) ---- */
+
+  const EASY_TEMPO = 0.75;     // Easy mode plays every level a quarter slower
+  const EASY_MIN_BPM = 40;
+
+  // Advanced access or Easy mode: every belt and level is open, and the belt
+  // picked in the belt path is the one you are working on.
+  function openAccess() {
+    return store.advanced === true || store.easy === true;
+  }
+
+  // Stars a level needs to count towards its belt: 2 normally, 1 in Easy mode.
+  function masteryNeed() {
+    return store.easy ? 1 : 2;
+  }
+
+  // Easy mode turns every level into one short, slower round: one bar per
+  // chord, one pass through the chords, and belt tests are trimmed to their
+  // first four chords. The key and level stay the same, so stars, quests and
+  // Belt EXP still land on the right level.
+  function levelForRun(lv) {
+    if (!lv || !store.easy) return lv;
+    const bpm = Math.max(EASY_MIN_BPM, Math.round((lv.bpm * EASY_TEMPO) / 2) * 2);
+    const chords = lv.isTest ? lv.chords.slice(0, 4) : lv.chords;
+    const bars = 1;
+    const rounds = 1;
+    const beats = rounds * chords.length * bars * 4;
+    return Object.assign({}, lv, { chords: chords, bpm: bpm, bars: bars, rounds: rounds, beats: beats, seconds: Math.round((beats * 60) / bpm) });
+  }
+
   function masteredCount() {
+    const need = masteryNeed();
     let n = 0;
-    LEVELS.forEach((lv) => { if (levelBest(lv.key) >= 2) n += 1; });
+    LEVELS.forEach((lv) => { if (levelBest(lv.key) >= need) n += 1; });
     return n;
   }
 
@@ -956,9 +989,10 @@
   }
 
   // The belt the learner is working on: the one they picked in the belt path
-  // while Advanced access is on, otherwise the first belt not yet earned.
+  // while Advanced access or Easy mode is on, otherwise the first belt not
+  // yet earned.
   function workingUnitIndex() {
-    if (store.advanced && viewUnit >= 0 && viewUnit < BELTS.length) return viewUnit;
+    if (openAccess() && viewUnit >= 0 && viewUnit < BELTS.length) return viewUnit;
     return activeUnitIndex();
   }
 
@@ -967,32 +1001,34 @@
   }
 
   function unitMastered(u) {
-    return unitLevels(u).filter((lv) => levelBest(lv.key) >= 2).length;
+    const need = masteryNeed();
+    return unitLevels(u).filter((lv) => levelBest(lv.key) >= need).length;
   }
 
   function isLevelUnlocked(lv) {
-    if (store.advanced) return true;
+    if (openAccess()) return true;
     const active = activeUnitIndex();
     if (lv.unitIndex < active) return true;
     if (lv.unitIndex > active) return false;
     if (beltsEarned() >= BELTS.length) return true;
     if (lv.index === 0) return true;
     const previous = LEVELS[lv.unitIndex * LEVELS_PER_BELT + lv.index - 1];
-    return levelBest(previous.key) >= 2;
+    return levelBest(previous.key) >= masteryNeed();
   }
 
   function defaultLevelForUnit(u) {
     const list = unitLevels(u);
+    const need = masteryNeed();
     for (let i = 0; i < list.length; i++) {
-      if (isLevelUnlocked(list[i]) && levelBest(list[i].key) < 2) return list[i].key;
+      if (isLevelUnlocked(list[i]) && levelBest(list[i].key) < need) return list[i].key;
     }
     return list[0].key;
   }
 
   // Jump to the level a learner should do next (first unmastered one in the active belt).
-  // With Advanced access the belt picked in the belt path is kept.
+  // With Advanced access or Easy mode the belt picked in the belt path is kept.
   function ensureSelection() {
-    if (store.advanced && Number.isInteger(store.focusBelt) && store.focusBelt >= 0 && store.focusBelt < BELTS.length) {
+    if (openAccess() && Number.isInteger(store.focusBelt) && store.focusBelt >= 0 && store.focusBelt < BELTS.length) {
       viewUnit = store.focusBelt;
     } else {
       viewUnit = activeUnitIndex();
@@ -1255,10 +1291,10 @@
     const earned = beltsEarned();
     const active = activeUnitIndex();
     const done = earned >= BELTS.length;
-    const advanced = store.advanced === true;
+    const advanced = openAccess();
     // Normal play always looks at the belt being earned. With Advanced access
-    // the header follows the belt picked in the strip, so the title, the bar
-    // and the belt EXP target always describe the belt on screen.
+    // or Easy mode the header follows the belt picked in the strip, so the
+    // title, the bar and the belt EXP target always describe the belt on screen.
     const focus = advanced ? Math.min(Math.max(viewUnit, 0), BELTS.length - 1) : active;
     const focusEarned = beltEarned(focus);
     const masteredHere = unitMastered(focus);
@@ -1273,7 +1309,7 @@
       title = "Twenty belts. One very good ukulele player.";
       sub = "Nothing left to prove. Keep playing for the joy of it.";
     } else if (advanced) {
-      kicker = focusEarned ? "Your belt collection" : "Advanced access";
+      kicker = focusEarned ? "Your belt collection" : store.easy ? "Easy mode" : "Advanced access";
       title = focusEarned ? `${target.name} belt earned` : `${target.name} belt is waiting`;
       sub = focusEarned
         ? `${LEVELS_PER_BELT} of ${LEVELS_PER_BELT} levels mastered in this belt`
@@ -1333,7 +1369,8 @@
     const done = earned >= BELTS.length;
     const hasBelt = beltEarned(u);
     const isWorking = u === workingUnitIndex() && !done;
-    const unitLocked = !store.advanced && !hasBelt && !isWorking && u > active;
+    const unitLocked = !openAccess() && !hasBelt && !isWorking && u > active;
+    const need = masteryNeed();
 
     // Belt EXP from daily quests. Maxing the bar earns the belt's golden crest
     // and a Star Polish token; while the belt is already maxed, further quest
@@ -1351,11 +1388,13 @@
       const best = levelBest(lv.key);
       const unlocked = isLevelUnlocked(lv);
       const selected = lv.key === selectedKey;
-      const stateClassRow = !unlocked ? " is-locked" : best >= 2 ? " is-done" : " is-open";
+      const stateClassRow = !unlocked ? " is-locked" : best >= need ? " is-done" : " is-open";
+      const run = levelForRun(lv);
       const pat = patternInfo(lv.pattern);
       const title = lv.isTest ? "Belt test" : lv.chords.join(" · ");
       const patNote = lv.pattern !== "down" ? `${pat.label} · ` : "";
-      const meta = `${patNote}${lv.bpm} BPM · ${lv.bars} bar${lv.bars === 1 ? "" : "s"} each · ${plural(lv.rounds, "round")} · about ${formatSeconds(lv.seconds)}`;
+      const easyNote = store.easy ? "Easy · " : "";
+      const meta = `${easyNote}${patNote}${run.bpm} BPM · ${run.bars} bar${run.bars === 1 ? "" : "s"} each · ${plural(run.rounds, "round")} · about ${formatSeconds(run.seconds)}`;
       const micOk = isVerified(lv.key);
       const end = best > 0
         ? `<span class="level-end-col">${starRow(best, "stars-sm")}${micOk ? `<span class="level-mic" title="Mic verified: the app heard you play this level">${MIC_TICK}Mic</span>` : ""}</span>`
@@ -1363,7 +1402,7 @@
           ? `<span class="level-go">${selected ? "Ready" : "Play"}</span>`
           : `<span class="level-lock" aria-hidden="true"><svg viewBox="0 0 20 20"><rect x="4.5" y="9" width="11" height="8" rx="2.2" fill="currentColor"/><path d="M7 9V6.8a3 3 0 0 1 6 0V9" fill="none" stroke="currentColor" stroke-width="1.8"/></svg></span>`;
       const testTag = lv.isTest
-        ? ` <em>${lv.chords.length} chords</em>`
+        ? ` <em>${run.chords.length} chords</em>`
         : lv.name ? ` <em>${escapeHtml(lv.name)}</em>` : "";
       return `
         <li>
@@ -1383,7 +1422,7 @@
         <div class="unit-head-row">
           <span class="belt-swatch belt-swatch-xl" style="--belt:${belt.colour};--belt-ink:${beltInk(belt.colour)}" aria-hidden="true"><span class="belt-knot"></span></span>
           <div class="unit-head-copy">
-            <p class="unit-kicker">Unit ${u + 1} of ${BELTS.length} <span class="unit-dot">·</span> ${belt.name} belt</p>
+            <p class="unit-kicker">Unit ${u + 1} of ${BELTS.length} <span class="unit-dot">·</span> ${belt.name} belt${store.easy ? ` <span class="easy-pill" title="Easy mode: any star counts, every level is short and slow">Easy</span>` : ""}</p>
             <h2 class="unit-title">${escapeHtml(belt.title)}</h2>
           </div>
         </div>
@@ -1404,20 +1443,24 @@
         </div>
       </div>
       <ol class="level-list" aria-label="Levels in unit ${u + 1}, ${escapeHtml(belt.title)}">${rows}</ol>
-      <p class="unit-foot">${unitLocked ? `Locked for now. Earn the ${BELTS[active].name} belt to open this unit.` : done ? "All belts earned. Replay any level to polish your stars." : hasBelt ? "Belt earned. Replay any level to polish your stars, or pick the next belt above." : store.advanced && !isWorking ? "Open with Advanced access. Finish all 8 levels with two stars or more to earn this belt." : "In progress. Finish a level to unlock the next; two stars or more counts towards this belt."}</p>`;
+      <p class="unit-foot">${unitLocked ? `Locked for now. Earn the ${BELTS[active].name} belt to open this unit.` : done ? "All belts earned. Replay any level to polish your stars." : hasBelt ? "Belt earned. Replay any level to polish your stars, or pick the next belt above." : store.easy ? "Easy mode: any star counts towards this belt, even the 1 star for stopping halfway. Every level is one short, slow round." : openAccess() && !isWorking ? "Open with Advanced access. Finish all 8 levels with two stars or more to earn this belt." : "In progress. Finish a level to unlock the next; two stars or more counts towards this belt."}</p>`;
   }
 
-  /* ---- Advanced: unlock belts, jump to any belt, reset progress ---- */
+  /* ---- Advanced: unlock belts, Easy mode, jump to any belt, reset progress ---- */
 
   function updateAdvancedButton() {
     const btn = $("#advancedBtn");
     if (!btn) return;
-    const on = store.advanced === true;
+    const easy = store.easy === true;
+    const on = openAccess();
     btn.classList.toggle("is-on", on);
-    btn.title = on
-      ? "Advanced. Advanced access is on: every belt and level is open."
-      : "Advanced: unlock future belts, jump to any belt, or reset progress";
-    btn.setAttribute("aria-label", on ? "Advanced. Advanced access is on." : "Advanced");
+    btn.classList.toggle("is-easy", easy);
+    btn.title = easy
+      ? "Advanced. Easy mode is on: every belt is open and every level is short and slow."
+      : on
+        ? "Advanced. Advanced access is on: every belt and level is open."
+        : "Advanced: unlock future belts, Easy mode, jump to any belt, or reset progress";
+    btn.setAttribute("aria-label", easy ? "Advanced. Easy mode is on." : on ? "Advanced. Advanced access is on." : "Advanced");
   }
 
   let advancedConfirmReset = false;
@@ -1468,9 +1511,16 @@
         </button>`;
     }).join("");
 
+    const focusName = escapeHtml(BELTS[focus].name);
     const unlockNote = store.advanced
-      ? `On. Every belt and level is open to practise. Quests and Belt EXP go to the <strong>${escapeHtml(BELTS[focus].name)}</strong> belt picked in the belt path.`
-      : "Off. Belts open in order: finish all 8 levels of a belt with two stars or more to earn it and open the next.";
+      ? `On. Every belt and level is open to practise. Quests and Belt EXP go to the <strong>${focusName}</strong> belt picked in the belt path.`
+      : store.easy
+        ? "Off, but Easy mode below keeps every belt and level open anyway."
+        : "Off. Belts open in order: finish all 8 levels of a belt with two stars or more to earn it and open the next.";
+
+    const easyNote = store.easy
+      ? `On. Every belt is as easy as you like, and quests and Belt EXP go to the <strong>${focusName}</strong> belt picked in the belt path.`
+      : "Off. Levels keep their full length and need two stars or more to count towards a belt.";
 
     const resetBlock = advancedConfirmReset
       ? `<div class="advanced-confirm" role="alertdialog" aria-label="Confirm reset">
@@ -1487,7 +1537,7 @@
         <button class="result-close" type="button" data-advanced-close aria-label="Close Advanced">×</button>
         <p class="result-kicker">Practice room · Advanced</p>
         <h2 class="result-title" id="advancedTitle">Advanced</h2>
-        <p class="advanced-lede">Already playing? Open every belt for practice, jump to the belt that matches your level, or start again from scratch.</p>
+        <p class="advanced-lede">Already playing? Open every belt for practice, make every belt easy, jump to the belt that matches your level, or start again from scratch.</p>
 
         <section class="advanced-section">
           <h3 class="advanced-h">Unlock future belts</h3>
@@ -1500,6 +1550,21 @@
         </section>
 
         <section class="advanced-section">
+          <h3 class="advanced-h">Easy mode</h3>
+          <label class="switch advanced-switch advanced-switch-easy">
+            <input type="checkbox" id="easyMode"${store.easy ? " checked" : ""}>
+            <span class="switch-ui" aria-hidden="true"></span>
+            <span class="switch-text">Easy <small>Every belt becomes as easy as you like</small></span>
+          </label>
+          <ul class="advanced-easy-list">
+            <li>Every belt and level is open, in any order.</li>
+            <li>Every level is one short round: 1 bar per chord, one pass through the chords, a quarter slower.</li>
+            <li>Any star counts towards the belt, even the 1 star for stopping halfway.</li>
+          </ul>
+          <p class="advanced-note">${easyNote}</p>
+        </section>
+
+        <section class="advanced-section">
           <h3 class="advanced-h">Set progress to any belt</h3>
           <p class="advanced-note">Tap the belt you are at. Belts before it count as earned with 2 stars per level; belts after it lock again and their stars are cleared. <strong>${earnedCount} of ${BELTS.length}</strong> belts earned right now.</p>
           <div class="advanced-belts" role="group" aria-label="Set progress to a belt">${belts}</div>
@@ -1507,7 +1572,7 @@
 
         <section class="advanced-section advanced-reset">
           <h3 class="advanced-h">Reset progress</h3>
-          <p class="advanced-note">Wipes stars, belts, Belt EXP, Bonus Stars, Star Polish, practice minutes, streak and known chords, and switches Advanced access off. Your settings and saved strum patterns stay.</p>
+          <p class="advanced-note">Wipes stars, belts, Belt EXP, Bonus Stars, Star Polish, practice minutes, streak and known chords, and switches Advanced access and Easy mode off. Your settings and saved strum patterns stay.</p>
           ${resetBlock}
         </section>
       </div>`;
@@ -1520,7 +1585,8 @@
     if (store.advanced) {
       store.focusBelt = Math.min(Math.max(viewUnit, 0), BELTS.length - 1);
     } else {
-      store.focusBelt = null;
+      // Easy mode keeps belts open and keeps the belt picked in the belt path.
+      store.focusBelt = store.easy ? Math.min(Math.max(viewUnit, 0), BELTS.length - 1) : null;
     }
     saveStore();
     ensureSelection();
@@ -1529,7 +1595,38 @@
     renderAdvancedDialog();
     toast(store.advanced
       ? "Advanced access on. Every belt and level is open."
-      : "Advanced access off. Belts unlock in order again.");
+      : store.easy
+        ? "Advanced access off. Easy mode keeps every belt open."
+        : "Advanced access off. Belts unlock in order again.");
+  }
+
+  // Easy mode (only reachable from this panel): every belt and level is open,
+  // every level is one short slow round, and any star counts towards the belt.
+  function setEasyMode(on) {
+    if (practice.running) stopPractice(true);
+    if (!on) {
+      // Belts earned while Easy mode was on stay earned: their 1-star levels
+      // are lifted to 2 stars so they still count under the normal rules.
+      for (let u = 0; u < BELTS.length; u++) {
+        if (!beltEarned(u)) continue;
+        unitLevels(u).forEach((lv) => { if (levelBest(lv.key) === 1) store.stars[lv.key] = 2; });
+      }
+    }
+    store.easy = !!on;
+    const validFocus = Number.isInteger(store.focusBelt) && store.focusBelt >= 0 && store.focusBelt < BELTS.length;
+    if (store.easy) {
+      if (!validFocus) store.focusBelt = Math.min(Math.max(viewUnit, 0), BELTS.length - 1);
+    } else if (!store.advanced) {
+      store.focusBelt = null;
+    }
+    saveStore();
+    ensureSelection();
+    updateStats();
+    refreshPracticeUI();
+    renderAdvancedDialog();
+    toast(store.easy
+      ? "Easy mode on. Every belt is open, every level is short and slow, and any star counts."
+      : "Easy mode off. Levels are back to their full length; belts you earned stay yours.");
   }
 
   // Places the learner at the start of any belt: belts before it count as
@@ -1585,6 +1682,7 @@
     store.bonusStars = 0;
     store.polish = 0;
     store.advanced = false;
+    store.easy = false;
     store.focusBelt = null;
     store.quests = null;
     ensureQuestDay();
@@ -1859,7 +1957,7 @@
       updateStrumStrip("down", undefined);
       $("#sessionNote").textContent = "Space bar starts and stops too. Free strum never changes your belts.";
     } else {
-      const lv = activeLevel();
+      const lv = levelForRun(activeLevel());
       const belt = BELTS[lv.unitIndex];
       const unlocked = isLevelUnlocked(lv);
       const pat = patternInfo(lv.pattern);
@@ -1874,9 +1972,11 @@
       $("#sessionNote").textContent = unlocked
         ? micOn
           ? `About ${formatSeconds(lv.seconds)} · mic check is on: demo strums are silent, stars need the mic to hear you`
-          : lv.pattern !== "down"
-            ? `About ${formatSeconds(lv.seconds)} · ${pat.hint}`
-            : `About ${formatSeconds(lv.seconds)} · ${memoryMode ? "from memory: finish it for 3 stars" : "finish it for 2 stars, or try from memory for 3"}`
+          : store.easy
+            ? `About ${formatSeconds(lv.seconds)} · Easy mode: any star counts${lv.pattern !== "down" ? ` · ${pat.hint}` : ""}`
+            : lv.pattern !== "down"
+              ? `About ${formatSeconds(lv.seconds)} · ${pat.hint}`
+              : `About ${formatSeconds(lv.seconds)} · ${memoryMode ? "from memory: finish it for 3 stars" : "finish it for 2 stars, or try from memory for 3"}`
         : "Locked for now. Earn the belt before it to open this level.";
     }
     syncTransportUi();
@@ -2154,7 +2254,8 @@
   async function startLevelPractice() {
     if (micBusy) return;
     closeResult();
-    const lv = activeLevel();
+    // In Easy mode the level runs as one short, slower round; the key stays the same.
+    const lv = levelForRun(activeLevel());
     if (!lv) return;
     if (!isLevelUnlocked(lv)) {
       toast("Finish the earlier levels to open this one");
@@ -2271,10 +2372,15 @@
           if (save) toast("Stopped early. With mic check on, finish the whole level for the mic to judge it.");
         } else if (done >= 0.5) {
           // Stopping early: half a level or more earns one consolation star.
+          // In Easy mode that single star is enough to count towards the belt.
+          const beltWasEarned = beltEarned(lv.unitIndex);
           if (levelBest(lv.key) < 1) store.stars[lv.key] = 1;
+          const beltNowEarned = beltEarned(lv.unitIndex);
           saveStore();
           updateStats();
-          toast("Halfway there: 1 star for effort. Finish the whole level for 2.");
+          if (store.easy && !beltWasEarned && beltNowEarned) toast(`Halfway there: 1 star, and in Easy mode it counts. ${BELTS[lv.unitIndex].name} belt earned!`);
+          else if (store.easy) toast("Halfway there: 1 star for effort, and in Easy mode it counts towards your belt.");
+          else toast("Halfway there: 1 star for effort. Finish the whole level for 2.");
         } else if (save) {
           toast("Stopped early. Give it a full run to earn stars.");
         }
@@ -2423,7 +2529,7 @@
     // next belt waiting in order, or the belt being played in Advanced access.
     const nextUnit = activeUnitIndex();
     const nextBelt = doneAll ? null : BELTS[nextUnit];
-    const showUnit = !doneAll && !earnedBelt && store.advanced ? lv.unitIndex : nextUnit;
+    const showUnit = !doneAll && !earnedBelt && openAccess() ? lv.unitIndex : nextUnit;
     const nextName = BELTS[showUnit].name;
     const masteredInUnit = doneAll ? LEVELS_PER_BELT : unitMastered(showUnit);
 
@@ -3438,9 +3544,9 @@
       viewUnit = Number(btn.dataset.belt);
       selectedLevelKey = defaultLevelForUnit(viewUnit);
       memoryMode = false;
-      // With Advanced access the belt picked here is the one you are working
-      // on: it drives the belt header and where quest EXP goes.
-      if (store.advanced) {
+      // With Advanced access or Easy mode the belt picked here is the one you
+      // are working on: it drives the belt header and where quest EXP goes.
+      if (openAccess()) {
         store.focusBelt = viewUnit;
         saveStore();
         renderQuestBoard();
@@ -3642,6 +3748,9 @@
       if (event.target && event.target.id === "advancedUnlock") {
         setAdvancedAccess(event.target.checked);
         focusAdvanced("#advancedUnlock");
+      } else if (event.target && event.target.id === "easyMode") {
+        setEasyMode(event.target.checked);
+        focusAdvanced("#easyMode");
       }
     });
 
