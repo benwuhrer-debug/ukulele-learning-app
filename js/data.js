@@ -103,6 +103,126 @@ UKC.CHORDS = [
   }
 ];
 
+/* ---- Special chords: nine families in all twelve keys (108 shapes) ----
+   Frets are listed G, C, E, A as four digits (0 = open string). The shapes
+   stay in the first seven frets and within a four-fret stretch, and the
+   finger numbers are worked out from the frets below. */
+UKC.SPECIAL_ROOTS = ["C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", "Bb", "B"];
+UKC.SPECIAL_ROOT_NAMES = { C: "C", Db: "D-flat", D: "D", Eb: "E-flat", E: "E", F: "F", Gb: "G-flat", G: "G", Ab: "A-flat", A: "A", Bb: "B-flat", B: "B" };
+
+UKC.SPECIAL_FAMILIES = [
+  { id: "major", label: "Major", badge: "Major", long: "major",
+    blurb: "Bright and open: the root, the major third and the fifth.",
+    tip: "The happy home base. Most songs start or land on a major chord, so knowing a few of these shapes in different keys goes a long way." },
+  { id: "7", label: "7", badge: "Dominant 7th", long: "dominant seventh",
+    blurb: "A major chord with a flat seventh: bluesy and restless.",
+    tip: "It leans forward and wants to come home. Play it when a phrase needs a little push into the next chord." },
+  { id: "m", label: "m", badge: "Minor", long: "minor",
+    blurb: "The third is lowered by a fret, so the chord turns softer and sadder.",
+    tip: "The rainy-day version of a major chord. Swap it in for the major and the whole mood changes." },
+  { id: "m7", label: "m7", badge: "Minor 7th", long: "minor seventh",
+    blurb: "A minor chord with a mellow flat seventh added on top.",
+    tip: "Smooth and laid-back. It slips easily into soul, jazz and campfire singalongs." },
+  { id: "dim", label: "dim", badge: "Diminished", long: "diminished",
+    blurb: "Four notes stacked in minor thirds: tense and dramatic.",
+    tip: "This is the classic dim shape, and it repeats every few frets, so once you know one you know them all." },
+  { id: "aug", label: "aug", badge: "Augmented", long: "augmented",
+    blurb: "The fifth is raised, so the chord sounds wide-eyed and mysterious.",
+    tip: "A curious, dreamlike colour. Hold it for a moment to build a little suspense before the next chord." },
+  { id: "6", label: "6", badge: "6th", long: "sixth",
+    blurb: "A major chord with an added sixth: sweet and old-timey.",
+    tip: "Vintage and cheerful. It loves the end of a phrase in old jazz and campfire tunes." },
+  { id: "maj7", label: "maj7", badge: "Major 7th", long: "major seventh",
+    blurb: "A major chord with a dreamy major seventh on top.",
+    tip: "Warm and wistful, the sound of bossa nova and slow Sunday mornings." },
+  { id: "9", label: "9", badge: "9th", long: "ninth",
+    blurb: "A dominant seventh with the ninth stacked on top: funky and full.",
+    tip: "Root, third, flat seventh and ninth on four strings, so not a single finger is wasted." }
+];
+
+(function () {
+  // Fret shapes in root order: C, Db, D, Eb, E, F, Gb, G, Ab, A, Bb, B.
+  const TABLE = {
+    major: ["0003", "1114", "2220", "0331", "1402", "2010", "3121", "0232", "1343", "2100", "3211", "4322"],
+    "7":   ["0001", "1112", "2223", "0334", "1202", "2310", "3424", "0212", "1023", "0100", "1211", "2322"],
+    m:     ["0333", "1104", "2210", "3321", "0402", "1013", "2120", "0231", "1342", "2000", "3111", "4222"],
+    m7:    ["3333", "1102", "2213", "3324", "0202", "1313", "2420", "0211", "1322", "0000", "1111", "2222"],
+    dim:   ["2323", "0101", "1212", "2323", "0101", "1212", "2323", "0101", "1212", "2323", "0101", "1212"],
+    aug:   ["1003", "2110", "3221", "0332", "1003", "2110", "3221", "0332", "1003", "2110", "3221", "0332"],
+    "6":   ["0000", "1111", "2222", "0333", "1102", "2210", "3321", "0202", "1013", "2120", "0211", "1322"],
+    maj7:  ["0002", "1113", "2224", "0335", "1302", "2410", "3524", "0222", "1033", "1100", "3210", "3322"],
+    "9":   ["3203", "4314", "5425", "0314", "7647", "0310", "1421", "4530", "1021", "2132", "3243", "4354"]
+  };
+
+  // Friendly finger numbers (1 index, 2 middle, 3 ring, 4 pinky) from frets.
+  // Strings at the same fret share a finger when they sit next to each other
+  // (a small barre); the lowest fret can be a full index barre when no string
+  // rings open. Wider gaps get a stretchier finger, the way a player reaches.
+  function specialFingers(frets) {
+    const distinct = Array.from(new Set(frets.filter((f) => f > 0))).sort((a, b) => a - b);
+    if (!distinct.length) return [0, 0, 0, 0];
+    const runs = (idx) => {
+      const out = [];
+      let cur = [];
+      idx.forEach((i) => {
+        if (!cur.length || i === cur[cur.length - 1] + 1) cur.push(i);
+        else { out.push(cur); cur = [i]; }
+      });
+      if (cur.length) out.push(cur);
+      return out;
+    };
+    const groups = [];
+    const low = distinct[0];
+    const lowIdx = frets.map((f, i) => (f === low ? i : -1)).filter((i) => i >= 0);
+    const hasOpen = frets.includes(0);
+    if (!hasOpen) groups.push({ fret: low, strings: lowIdx });
+    else runs(lowIdx).forEach((r) => groups.push({ fret: low, strings: r }));
+    for (let k = 1; k < distinct.length; k++) {
+      const fr = distinct[k];
+      const idx = frets.map((f, i) => (f === fr ? i : -1)).filter((i) => i >= 0);
+      runs(idx).forEach((r) => groups.push({ fret: fr, strings: r }));
+    }
+    const n = groups.length;
+    const span = distinct[distinct.length - 1] - low;
+    const offs = groups.map((g) => g.fret - low);
+    let nums;
+    if (n === 1) nums = [1];
+    else if (n === 2) nums = [1, span >= 3 ? 4 : span === 2 ? 3 : 2];
+    else if (n === 3) {
+      if (offs[2] === 3) nums = [1, offs[1] === 2 ? 3 : 2, 4];
+      else if (offs[2] === 2 && offs[1] === 2) nums = [1, 3, 4];
+      else nums = [1, 2, 3];
+    } else nums = [1, 2, 3, 4];
+    const fingers = [0, 0, 0, 0];
+    groups.forEach((g, k) => g.strings.forEach((i) => { fingers[i] = nums[k] || k + 1; }));
+    return fingers;
+  }
+
+  const list = [];
+  UKC.SPECIAL_FAMILIES.forEach((family) => {
+    TABLE[family.id].forEach((code, i) => {
+      const root = UKC.SPECIAL_ROOTS[i];
+      const frets = code.split("").map(Number);
+      const pos = frets.filter((f) => f > 0);
+      const minFret = Math.min.apply(null, pos);
+      const maxFret = Math.max.apply(null, pos);
+      list.push({
+        id: root + (family.id === "major" ? "" : family.id),
+        root: root,
+        rootName: UKC.SPECIAL_ROOT_NAMES[root],
+        family: family.id,
+        familyLabel: family.badge,
+        familyLong: family.long,
+        frets: frets,
+        fingers: specialFingers(frets),
+        baseFret: maxFret <= 4 ? 1 : minFret,
+        tip: family.tip
+      });
+    });
+  });
+  UKC.SPECIAL_CHORDS = list;
+})();
+
 UKC.PROGRESSIONS = [
   { id: "four", name: "The four chords", desc: "Plays a thousand songs", chords: ["C", "Am", "F", "G"], bpm: 72 },
   { id: "first", name: "First steps", desc: "Two shapes, plenty of time", chords: ["C", "Am"], bpm: 64 },

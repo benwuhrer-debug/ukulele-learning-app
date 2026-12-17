@@ -36,6 +36,7 @@
     <button class="tab" role="tab" aria-selected="false" data-go="songs">Songs</button>
     <button class="tab" role="tab" aria-selected="false" data-go="strum">Strum</button>
     <button class="tab" role="tab" aria-selected="false" data-go="tune">Tune</button>
+    <button class="tab" role="tab" aria-selected="false" data-go="special">Special</button>
   </nav>
 
   <div class="topbar-side">
@@ -105,6 +106,10 @@
             <span class="main-inside-num" aria-hidden="true">15</span>
             <span class="main-inside-text"><strong>UKE Points</strong>Pass the Black belt for 1 point, then take on Very Hard and Master Hard.</span>
           </li>
+          <li>
+            <span class="main-inside-num" aria-hidden="true">108</span>
+            <span class="main-inside-text"><strong>Special chords</strong>Nine chord families in every key, from major to 9th, on their own shelf.</span>
+          </li>
         </ul>
         <p class="main-inside-foot">No account, no downloads. Your progress stays in this browser.</p>
       </aside>
@@ -128,7 +133,7 @@
     <section class="main-learn" aria-labelledby="mainLearnTitle">
       <div class="main-section-head">
         <p class="eyebrow">What it teaches you</p>
-        <h2 class="section-title" id="mainLearnTitle">Five rooms, one goal: feeling at home with a ukulele</h2>
+        <h2 class="section-title" id="mainLearnTitle">Six rooms, one goal: feeling at home with a ukulele</h2>
       </div>
       <div class="main-learn-grid">
         <a class="main-learn-card card" href="#learn" data-go="learn">
@@ -160,6 +165,12 @@
           <h3>Tune up by ear</h3>
           <p>Reference tones for all four strings (G, C, E and A) and an open-string strum, so you are ready to play in tune before the first chord.</p>
           <span class="main-learn-go">Open Tune <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h11m0 0-4.3-4.3M15 10l-4.3 4.3" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+        </a>
+        <a class="main-learn-card card" href="#special" data-go="special">
+          <span class="main-learn-kicker">Special</span>
+          <h3>108 extra chords for every key</h3>
+          <p>Major, 7, m, m7, dim, aug, 6, maj7 and 9 in all twelve keys, each with a fingering diagram, finger-by-finger steps and a button to hear it ring.</p>
+          <span class="main-learn-go">Open Special <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h11m0 0-4.3-4.3M15 10l-4.3 4.3" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
         </a>
       </div>
     </section>
@@ -595,6 +606,42 @@
         <li><strong>The G is the odd one.</strong> Standard ukulele G sits an octave above the C, the classic reentrant sound.</li>
         <li><strong>New strings wander.</strong> Expect a week of small corrections while they settle.</li>
       </ul>
+    </div>
+  </section>
+
+  <!-- ========== SPECIAL ========== -->
+  <section class="view" id="view-special" role="tabpanel" aria-label="Special chords">
+    <div class="page-head">
+      <div>
+        <p class="eyebrow">Beyond the first 22</p>
+        <h1>Special chords, <span class="accent">every colour</span></h1>
+        <p class="lede">Nine chord families in all twelve keys: 108 shapes to explore, from bright majors to funky ninths. Tap any chord to see where your fingers go and hear how it sounds. These live on their own shelf, separate from the 22 chords in your Chords library and belt path.</p>
+      </div>
+    </div>
+
+    <div class="learn-layout special-layout">
+      <aside class="card spotlight special-spotlight" id="specialSpotlight" aria-live="polite">
+        <!-- filled by JS -->
+      </aside>
+
+      <div class="library special-library">
+        <div class="library-head">
+          <h2 class="section-title" id="specialShelfTitle">All 108 chords</h2>
+          <div class="filters special-filters" id="specialFilters" role="group" aria-label="Filter special chords by family">
+            <button class="filter is-active" type="button" data-special-family="all" aria-pressed="true">All <span class="filter-count">108</span></button>
+            <button class="filter" type="button" data-special-family="major" aria-pressed="false">Major</button>
+            <button class="filter" type="button" data-special-family="7" aria-pressed="false">7</button>
+            <button class="filter" type="button" data-special-family="m" aria-pressed="false">m</button>
+            <button class="filter" type="button" data-special-family="m7" aria-pressed="false">m7</button>
+            <button class="filter" type="button" data-special-family="dim" aria-pressed="false">dim</button>
+            <button class="filter" type="button" data-special-family="aug" aria-pressed="false">aug</button>
+            <button class="filter" type="button" data-special-family="6" aria-pressed="false">6</button>
+            <button class="filter" type="button" data-special-family="maj7" aria-pressed="false">maj7</button>
+            <button class="filter" type="button" data-special-family="9" aria-pressed="false">9</button>
+          </div>
+        </div>
+        <div id="specialSections"><!-- filled by JS --></div>
+      </div>
     </div>
   </section>
 

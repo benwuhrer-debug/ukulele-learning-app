@@ -7,8 +7,9 @@
 (function () {
   "use strict";
 
-  const { CHORDS, PROGRESSIONS, SONGS, TUNING, BELTS, LEVELS, LEVELS_PER_BELT, STRUM_PATTERNS, STRUM_LIBRARY, STRING_NAMES, OPEN_NOTES, NOTE_SCALE, FINGER_NAMES, audio } = UKC;
+  const { CHORDS, PROGRESSIONS, SONGS, TUNING, BELTS, LEVELS, LEVELS_PER_BELT, STRUM_PATTERNS, STRUM_LIBRARY, STRING_NAMES, OPEN_NOTES, NOTE_SCALE, FINGER_NAMES, SPECIAL_CHORDS, SPECIAL_FAMILIES, audio } = UKC;
   const byId = Object.fromEntries(CHORDS.map((c) => [c.id, c]));
+  const specialById = Object.fromEntries(SPECIAL_CHORDS.map((c) => [c.id, c]));
 
   // Private songs come from the optional, git-ignored songs-local.js next to
   // index.html. They stay on this computer; the public site has none of them.
@@ -361,7 +362,12 @@
     const xs = [30, 50, 70, 90];
     const nutY = 36;
     const gap = 21;
-    const bottomY = nutY + 5 * gap;
+    // Chords near the nut show the nut and frets 1 to 5. Chords further up the
+    // neck start at their base fret, show four frets, and mark the position
+    // ("3fr") on the left, the way a chord book does.
+    const base = Math.max(1, Number(chord.baseFret) || 1);
+    const rows = base > 1 ? 4 : 5;
+    const bottomY = nutY + rows * gap;
     const height = labels ? 158 : 146;
     const parts = [];
 
@@ -372,12 +378,15 @@
       parts.push(`<line class="dg-string${i === 0 ? " is-top" : ""}" x1="${x}" y1="9" x2="${x}" y2="${bottomY}"/>`);
     });
     // frets
-    for (let f = 0; f <= 5; f++) {
+    for (let f = 0; f <= rows; f++) {
       const y = nutY + f * gap;
       parts.push(`<line class="dg-fret" x1="21" y1="${y}" x2="99" y2="${y}"/>`);
     }
-    // nut
-    parts.push(`<line class="dg-nut" x1="21" y1="${nutY}" x2="99" y2="${nutY}" stroke-width="5"/>`);
+    // nut: thick at fret 1, just a fret line when the shape starts further up
+    parts.push(`<line class="dg-nut" x1="21" y1="${nutY}" x2="99" y2="${nutY}" stroke-width="${base === 1 ? 5 : 2}"/>`);
+    if (base > 1) {
+      parts.push(`<text class="dg-basefret" x="16" y="${nutY + 15}" text-anchor="end">${base}fr</text>`);
+    }
 
     // markers
     chord.frets.forEach((fret, i) => {
@@ -385,7 +394,8 @@
       if (fret === 0) {
         parts.push(`<circle class="dg-open" cx="${x}" cy="20" r="4.4"/>`);
       } else {
-        const cy = nutY + (fret - 0.5) * gap;
+        const row = Math.max(0, Math.min(rows - 1, fret - base));
+        const cy = nutY + (row + 0.5) * gap;
         parts.push(`<circle class="dg-dot-ring" cx="${x}" cy="${cy}" r="12.5"/>`);
         parts.push(`<circle class="dg-dot" cx="${x}" cy="${cy}" r="9.6"/>`);
         const finger = chord.fingers[i];
@@ -394,8 +404,9 @@
     });
 
     if (labels) {
+      const labelY = base > 1 ? bottomY + 9 : bottomY + 12;
       STRING_NAMES.forEach((name, i) => {
-        parts.push(`<text class="dg-string-label" x="${xs[i]}" y="153">${name}</text>`);
+        parts.push(`<text class="dg-string-label" x="${xs[i]}" y="${labelY}">${name}</text>`);
       });
     }
     parts.push("</svg>");
@@ -865,9 +876,159 @@
     $$(".chord-card").forEach((card) => card.classList.toggle("is-known", store.learned.includes(card.dataset.chord)));
   }
 
+  /* ------------------------------------------------------------------ SPECIAL view */
+  // A reference shelf of 108 extra chords: nine families in all twelve keys.
+  // It has its own selection and filter, separate from the 22-chord library
+  // and the belt path.
+
+  let specialFamily = "all";
+  let selectedSpecial = "C";
+
+  // Finger-by-finger steps for a special chord. Strings held by the same
+  // finger become one step: a barre for the index, or a small squeeze for the
+  // other fingers. Open strings are listed at the end.
+  function specialFingerSteps(chord) {
+    const groups = [];
+    const open = [];
+    chord.frets.forEach((fret, i) => {
+      if (fret === 0) { open.push({ name: STRING_NAMES[i], index: i }); return; }
+      const finger = chord.fingers[i] || 1;
+      let g = groups.find((x) => x.finger === finger);
+      if (!g) { g = { finger: finger, fret: fret, strings: [] }; groups.push(g); }
+      g.strings.push({ name: STRING_NAMES[i], index: i });
+    });
+    groups.sort((a, b) => a.finger - b.finger);
+    const steps = groups.map((g) => {
+      const fingerName = FINGER_NAMES[g.finger] || "finger";
+      const capital = fingerName.charAt(0).toUpperCase() + fingerName.slice(1);
+      if (g.strings.length > 1) {
+        const names = g.strings.map((s) => s.name);
+        const list = names.length === 2 ? `${names[0]} and ${names[1]}` : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+        const contiguous = g.strings.every((s, k) => k === 0 || s.index === g.strings[k - 1].index + 1);
+        if (g.finger === 1 && !contiguous) {
+          return { dot: 1, open: false, html: `<strong>Lay your index finger across all four strings</strong> at fret ${g.fret} for a full barre` };
+        }
+        const html = g.finger === 1
+          ? `<strong>Lay your index finger</strong> across the ${list} strings at fret ${g.fret}`
+          : `<strong>Use your ${fingerName} finger</strong> across the ${list} strings at fret ${g.fret}`;
+        return { dot: g.finger, open: false, html: html };
+      }
+      return { dot: g.finger, open: false, html: `<strong>${capital} finger</strong> on the ${g.strings[0].name} string, fret ${g.fret}` };
+    });
+    if (open.length) {
+      const names = open.map((s) => s.name);
+      steps.push({ dot: "○", open: true, html: `<strong>${names.join(", ")}</strong> ${open.length > 1 ? "strings ring" : "string rings"} open` });
+    }
+    return steps;
+  }
+
+  function specialFamilyTitle(family) {
+    return family.label === family.badge ? family.label : `${family.label} · ${family.badge}`;
+  }
+
+  function specialSpotlightMarkup(chord) {
+    const family = SPECIAL_FAMILIES.find((f) => f.id === chord.family) || SPECIAL_FAMILIES[0];
+    const steps = specialFingerSteps(chord).map((s) => `<li><span class="dot${s.open ? " open" : ""}">${s.dot}</span><span>${s.html}</span></li>`).join("");
+    const notes = chordNotes(chord).map((n) => `<span>${n}</span>`).join("");
+    return `
+      <div class="spot-head">
+        <span class="spot-kicker">Special chord</span>
+        <span class="special-family-chip special-family-badge is-${family.id}">${escapeHtml(specialFamilyTitle(family))}</span>
+      </div>
+      <div class="special-spot-name-row">
+        <div class="spot-name">${escapeHtml(chord.id)}</div>
+        <div class="spot-sub">${escapeHtml(chord.rootName)} ${escapeHtml(chord.familyLong)}</div>
+      </div>
+      <div class="spot-diagram pulse">${chordSVG(chord, { labels: true })}</div>
+      <div class="spot-notes" aria-label="Notes in this chord">${notes}</div>
+      <ul class="finger-list">${steps}</ul>
+      <p class="spot-tip"><strong>Try this:</strong> ${escapeHtml(chord.tip)}</p>
+      <div class="spot-actions">
+        <button class="btn btn-primary" type="button" data-special-hear="${escapeHtml(chord.id)}">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 8h2.6L10 5.2v9.6L6.6 12H4z" fill="currentColor"/><path d="M12.6 7.6a3.4 3.4 0 0 1 0 4.8M14.6 5.6a6.2 6.2 0 0 1 0 8.8" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg>
+          Hear it
+        </button>
+      </div>`;
+  }
+
+  function renderSpecialSpotlight(animate) {
+    const el = $("#specialSpotlight");
+    const chord = specialById[selectedSpecial] || SPECIAL_CHORDS[0];
+    if (!el || !chord) return;
+    el.innerHTML = specialSpotlightMarkup(chord);
+    if (!animate) {
+      const diagram = $(".spot-diagram", el);
+      if (diagram) diagram.classList.remove("pulse");
+    }
+  }
+
+  function renderSpecialGrid() {
+    const holder = $("#specialSections");
+    const title = $("#specialShelfTitle");
+    if (!holder) return;
+    const families = specialFamily === "all" ? SPECIAL_FAMILIES : SPECIAL_FAMILIES.filter((f) => f.id === specialFamily);
+    if (title) title.textContent = specialFamily === "all" ? `All ${SPECIAL_CHORDS.length} chords` : `${families[0].badge} chords`;
+    holder.innerHTML = families.map((family) => {
+      const chords = SPECIAL_CHORDS.filter((c) => c.family === family.id);
+      const cards = chords.map((chord) => {
+        const on = chord.id === selectedSpecial;
+        return `
+          <button type="button" class="special-card${on ? " is-selected" : ""}" data-special-chord="${escapeHtml(chord.id)}" aria-pressed="${on}" aria-label="${escapeHtml(chord.id)}, ${escapeHtml(family.badge)}. ${escapeHtml(family.blurb)}">
+            ${chordSVG(chord, { labels: true })}
+            <span class="special-card-name">${escapeHtml(chord.id)}</span>
+            <span class="special-card-type">${escapeHtml(family.badge)}</span>
+          </button>`;
+      }).join("");
+      const heading = family.label === family.badge
+        ? `<span class="special-family-chip is-${family.id}">${escapeHtml(family.label)}</span>`
+        : `<span class="special-family-chip is-${family.id}">${escapeHtml(family.label)}</span>${escapeHtml(family.badge)}`;
+      return `
+        <section class="special-section" aria-labelledby="specialFam-${family.id}">
+          <div class="special-section-head">
+            <h3 class="special-section-title" id="specialFam-${family.id}">${heading}</h3>
+            <p class="special-section-sub">${escapeHtml(family.blurb)} <span class="special-count">${chords.length} chords</span></p>
+          </div>
+          <div class="special-grid">${cards}</div>
+        </section>`;
+    }).join("");
+  }
+
+  function setSpecialFamily(id) {
+    const next = id === "all" || SPECIAL_FAMILIES.some((f) => f.id === id) ? id : "all";
+    specialFamily = next;
+    $$("#specialFilters .filter").forEach((btn) => {
+      const on = btn.dataset.specialFamily === next;
+      btn.classList.toggle("is-active", on);
+      btn.setAttribute("aria-pressed", String(on));
+    });
+    renderSpecialGrid();
+  }
+
+  function selectSpecialChord(id, opts) {
+    const options = opts || {};
+    const chord = specialById[id];
+    if (!chord) return;
+    selectedSpecial = id;
+    $$("#specialSections .special-card").forEach((card) => {
+      const on = card.dataset.specialChord === id;
+      card.classList.toggle("is-selected", on);
+      card.setAttribute("aria-pressed", String(on));
+    });
+    renderSpecialSpotlight(true);
+    if (options.play) {
+      audio.unlock();
+      audio.strum(chord);
+    }
+    if (options.reveal) {
+      const spot = $("#specialSpotlight");
+      const r = spot.getBoundingClientRect();
+      if (r.top < 70 || r.bottom < 120) spot.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "center" });
+    }
+  }
+
   /* ------------------------------------------------------------------ navigation */
 
-  const VIEWS = ["main", "learn", "practice", "songs", "strum", "tune"];
+  const VIEWS = ["main", "learn", "practice", "songs", "strum", "tune", "special"];
   let currentView = "main";
 
   function go(view) {
@@ -3840,6 +4001,32 @@
       selectChord(card.dataset.chord, { play: true, reveal: window.matchMedia("(max-width: 1060px)").matches });
     });
 
+    // special chords: family filters, chord cards and the Hear it button
+    $("#specialFilters").addEventListener("click", (event) => {
+      const btn = event.target.closest("[data-special-family]");
+      if (!btn) return;
+      setSpecialFamily(btn.dataset.specialFamily);
+    });
+    $("#specialSections").addEventListener("click", (event) => {
+      const card = event.target.closest("[data-special-chord]");
+      if (!card) return;
+      selectSpecialChord(card.dataset.specialChord, { play: true, reveal: window.matchMedia("(max-width: 1060px)").matches });
+    });
+    $("#specialSpotlight").addEventListener("click", (event) => {
+      const btn = event.target.closest("[data-special-hear]");
+      if (!btn) return;
+      const chord = specialById[btn.dataset.specialHear];
+      if (!chord) return;
+      audio.unlock();
+      audio.strum(chord);
+      const diagram = $(".spot-diagram", $("#specialSpotlight"));
+      if (diagram) {
+        diagram.classList.remove("pulse");
+        void diagram.offsetWidth;
+        diagram.classList.add("pulse");
+      }
+    });
+
     // spotlight actions
     $("#spotlight").addEventListener("click", (event) => {
       const btn = event.target.closest("[data-action]");
@@ -4280,6 +4467,8 @@
 
     renderSpotlight(false);
     renderGrid();
+    renderSpecialSpotlight(false);
+    renderSpecialGrid();
     ensureSelection();
     applyPracticeTab();
     renderSongs();
