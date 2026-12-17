@@ -72,6 +72,34 @@ UKC.CHORDS = [
   {
     id: "Bb", quality: "major", frets: [3, 2, 1, 1], fingers: [3, 2, 1, 1], baseFret: 1,
     tip: "Index across E and A at fret 1, middle C fret 2, ring G fret 3. A small barre, a big sound."
+  },
+  {
+    id: "E", quality: "major", frets: [4, 4, 4, 2], fingers: [1, 1, 1, 2], baseFret: 1,
+    tip: "Full E major: lay your index finger across the G, C and E strings at fret 4 like a small barre, middle finger on the A string, fret 2."
+  },
+  {
+    id: "Em7", quality: "seventh", frets: [0, 2, 0, 2], fingers: [0, 1, 0, 2], baseFret: 1,
+    tip: "Two fingers, both on fret 2: index on C, middle on A. G and E ring open for a mellow, easy seventh."
+  },
+  {
+    id: "B", quality: "major", frets: [4, 3, 2, 2], fingers: [3, 2, 1, 1], baseFret: 1,
+    tip: "The same shape as Bb, moved up two frets: index across E and A at fret 2, middle on C fret 3, ring on G fret 4."
+  },
+  {
+    id: "Cm", quality: "minor", frets: [0, 3, 3, 3], fingers: [0, 1, 1, 1], baseFret: 1,
+    tip: "Lay your index finger across the C, E and A strings at fret 3, and let the G string ring open. Moody and warm."
+  },
+  {
+    id: "Dsus4", quality: "suspended", frets: [0, 2, 3, 0], fingers: [0, 1, 2, 0], baseFret: 1,
+    tip: "G and A ring open, index on C fret 2, middle on E fret 3. It hangs in the air, itching to fall back to D."
+  },
+  {
+    id: "A7sus4", quality: "suspended", frets: [0, 2, 0, 0], fingers: [0, 2, 0, 0], baseFret: 1,
+    tip: "One fret higher than A7: middle finger on C fret 2, the other three strings open. A bright, suspended sound that loves to drop into D."
+  },
+  {
+    id: "Cadd9", quality: "added", frets: [0, 2, 0, 3], fingers: [0, 1, 0, 3], baseFret: 1,
+    tip: "Start from C, ring finger on A fret 3, and add the index on C fret 2. A modern sparkle on a familiar chord."
   }
 ];
 
@@ -806,7 +834,7 @@ UKC.BELTS = [
   {
     id: "black", name: "Black", colour: "#1D1A17",
     title: "Black belt recital",
-    focus: "The grand tour: all fifteen chords from the library in one loop, one bar each. This is the one you tell people about.",
+    focus: "The grand tour: all fifteen chords of the belt path in one loop, one bar each. This is the one you tell people about.",
     bpm: [72, 100],
     plan: [
       L("C Am F G Em", 1, 1, "down", "First five"),

@@ -150,8 +150,8 @@
     return `${m}:${String(s % 60).padStart(2, "0")}`;
   }
 
-  const qualityLabel = { major: "major", minor: "minor", seventh: "7th" };
-  const badgeClass = { major: "badge-major", minor: "badge-minor", seventh: "badge-seventh" };
+  const qualityLabel = { major: "major", minor: "minor", seventh: "7th", suspended: "suspended", added: "added" };
+  const badgeClass = { major: "badge-major", minor: "badge-minor", seventh: "badge-seventh", suspended: "badge-suspended", added: "badge-added" };
 
   let toastTimer = null;
   function toast(message) {
@@ -306,7 +306,11 @@
 
   function renderGrid() {
     const grid = $("#chordGrid");
-    const list = CHORDS.filter((c) => activeFilter === "all" || c.quality === activeFilter);
+    const list = CHORDS.filter((c) => {
+      if (activeFilter === "all") return true;
+      if (activeFilter === "colour") return c.quality === "suspended" || c.quality === "added";
+      return c.quality === activeFilter;
+    });
     if (!list.length) {
       grid.innerHTML = `<div class="library-empty">No chords in this family yet. Try another filter.</div>`;
       return;
@@ -1768,7 +1772,7 @@
     return songChordNames(song).filter((name) => !!byId[name]);
   }
 
-  // Chords that appear in a sheet but are outside the 15-chord library.
+  // Chords that appear in a sheet but are outside the chord library.
   function songExtraChords(song) {
     return songChordNames(song).filter((name) => !byId[name]);
   }

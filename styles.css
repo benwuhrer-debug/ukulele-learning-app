@@ -700,6 +700,8 @@ h1 .accent {
 .badge-major { background: var(--coral-soft); color: var(--coral-deep); }
 .badge-minor { background: var(--mint-soft); color: #2c7266; }
 .badge-seventh { background: var(--mango-soft); color: #99611b; }
+.badge-suspended { background: #ece8fb; color: #4a3dc0; }
+.badge-added { background: #fbe1ea; color: #a63364; }
 
 .spot-name-row {
   display: flex;
@@ -2988,7 +2990,7 @@ input[type="range"]::-moz-range-thumb {
   color: var(--plum);
 }
 
-/* A "+2" pill when a sheet also uses chords outside the 15-chord library */
+/* A "+2" pill when a sheet also uses chords outside the chord library */
 .song-chords i.is-extra {
   font-family: var(--sans);
   font-weight: 800;
@@ -3138,7 +3140,7 @@ input[type="range"]::-moz-range-thumb {
   margin-left: 4px;
 }
 
-/* A chord written in a sheet that the 15-chord library does not cover yet */
+/* A chord written in a sheet that the chord library does not cover yet */
 .sheet-chip.is-extra {
   border-style: dashed;
   border-color: var(--line-strong);
