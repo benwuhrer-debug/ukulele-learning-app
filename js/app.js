@@ -25,6 +25,45 @@
 
   const LAYOUT = 2; // belt path layout: 8 varied levels per belt (layout 1 had 15)
 
+  /* ---- daily quests & Belt EXP ---- */
+
+  const BELT_EXP_MAX = 100;        // Belt EXP needed to max a belt's quest meter
+  const BONUS_PER_OVERFLOW = 20;   // every 20 quest EXP past a maxed bar = 1 Bonus Star
+  const MAXED_BONUS_STARS = 2;     // Bonus Stars paid on top when a quest maxes a belt
+  const QUEST_METRICS = ["levels", "stars", "seconds", "memory"];
+  const QUEST_ORDER = ["easy", "medium", "hard"];
+
+  // Three quest sets, picked once a day. Each finished quest pays its EXP into
+  // the belt you are earning: an Easy day moves the 100 EXP bar nicely, a
+  // Medium day fills it, a Hard day can max it in one go.
+  const QUESTS = {
+    easy: {
+      label: "Easy", blurb: "A light warm-up for a busy day", time: "about 6 minutes",
+      tasks: [
+        { id: "e-first", title: "First strum of the day", desc: "Finish any 1 level in the belt path.", metric: "levels", target: 1, exp: 15 },
+        { id: "e-minutes", title: "Six sweet minutes", desc: "Practise for 6 minutes. Levels and Free strum both count.", metric: "seconds", target: 360, exp: 20 },
+        { id: "e-stars", title: "Four-star start", desc: "Collect 4 stars by finishing levels. Replays count.", metric: "stars", target: 4, exp: 25 }
+      ]
+    },
+    medium: {
+      label: "Medium", blurb: "A proper session with a real push", time: "about 12 minutes",
+      tasks: [
+        { id: "m-levels", title: "Triple feature", desc: "Finish 3 levels in the belt path.", metric: "levels", target: 3, exp: 35 },
+        { id: "m-minutes", title: "Twelve minutes strong", desc: "Practise for 12 minutes today.", metric: "seconds", target: 720, exp: 40 },
+        { id: "m-stars", title: "Nine stars shining", desc: "Collect 9 stars by finishing levels. Replays count.", metric: "stars", target: 9, exp: 45 }
+      ]
+    },
+    hard: {
+      label: "Hard", blurb: "For the obsessed: a big session, a big payout", time: "about 30 minutes",
+      tasks: [
+        { id: "h-levels", title: "Level avalanche", desc: "Finish 8 levels in the belt path.", metric: "levels", target: 8, exp: 65 },
+        { id: "h-minutes", title: "Marathon fingers", desc: "Practise for 25 minutes today.", metric: "seconds", target: 1500, exp: 70 },
+        { id: "h-memory", title: "From memory maverick", desc: "Finish a level with From memory switched on.", metric: "memory", target: 1, exp: 65 },
+        { id: "h-stars", title: "Star storm", desc: "Collect 20 stars by finishing levels. Replays count.", metric: "stars", target: 20, exp: 80 }
+      ]
+    }
+  };
+
   const defaults = {
     layout: LAYOUT,
     seconds: 0,
@@ -42,7 +81,11 @@
     practiceTab: "belts",   // "belts" or "free"
     stars: {},              // level key ("unit-level", zero based) -> best stars 0-3
     micCheck: false,        // next belt-path level listens to the microphone instead of trusting
-    verified: {}            // level keys finished with the mic check passed
+    verified: {},           // level keys finished with the mic check passed
+    beltExp: {},            // belt index -> Belt EXP earned from daily quests (0..100)
+    bonusStars: 0,          // Bonus Stars: extra rewards from maxed belts and overflow EXP
+    polish: 0,              // Star Polish tokens ready: +1 star on the next finished level
+    quests: null            // today's quest board: { day, difficulty, counters, done }
   };
 
   function cleanStars(raw) {
@@ -95,7 +138,7 @@
   function loadStore() {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
-      if (!raw) return { ...defaults, stars: {}, verified: {} };
+      if (!raw) return { ...defaults, stars: {}, verified: {}, beltExp: {} };
       const parsed = JSON.parse(raw);
       let stars = cleanStars(parsed.stars);
       let verified = cleanVerified(parsed.verified);
@@ -103,6 +146,15 @@
         const migrated = migrateLegacyProgress(stars, verified);
         stars = migrated.stars;
         verified = migrated.verified;
+      }
+      const beltExp = {};
+      if (parsed.beltExp && typeof parsed.beltExp === "object") {
+        Object.keys(parsed.beltExp).forEach((key) => {
+          if (/^\d+$/.test(key) && Number(key) < BELTS.length) {
+            const value = Math.max(0, Math.min(BELT_EXP_MAX, Math.floor(Number(parsed.beltExp[key]) || 0)));
+            if (value > 0) beltExp[key] = value;
+          }
+        });
       }
       return {
         ...defaults,
@@ -113,10 +165,14 @@
         practiceTab: parsed.practiceTab === "free" ? "free" : "belts",
         stars: stars,
         micCheck: parsed.micCheck === true,
-        verified: verified
+        verified: verified,
+        beltExp: beltExp,
+        bonusStars: Math.max(0, Math.floor(Number(parsed.bonusStars) || 0)),
+        polish: Math.max(0, Math.min(50, Math.floor(Number(parsed.polish) || 0))),
+        quests: parsed.quests && typeof parsed.quests === "object" ? parsed.quests : null
       };
     } catch (err) {
-      return { ...defaults, stars: {}, verified: {} };
+      return { ...defaults, stars: {}, verified: {}, beltExp: {} };
     }
   }
 
@@ -129,6 +185,7 @@
   }
 
   const store = loadStore();
+  ensureQuestDay(); // a saved quest board from another day starts fresh
   saveStore(); // keep cleaned fields and any progress migration persisted straight away
 
   /* ------------------------------------------------------------------ helpers */
@@ -154,12 +211,25 @@
   const badgeClass = { major: "badge-major", minor: "badge-minor", seventh: "badge-seventh", suspended: "badge-suspended", added: "badge-added" };
 
   let toastTimer = null;
+  let toastLastAt = 0;
+  let toastLastText = "";
+  // Toasts that arrive together (for example a quest reward followed at once
+  // by "session saved") are joined into one message instead of replacing one another.
   function toast(message) {
     const el = $("#toast");
-    el.textContent = message;
+    const now = Date.now();
+    const merged = now - toastLastAt < 200 && toastLastText && toastLastText !== message && !toastLastText.includes(message)
+      ? `${toastLastText} ${message}`
+      : message;
+    el.textContent = merged;
     el.classList.add("is-on");
+    toastLastAt = now;
+    toastLastText = merged;
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => el.classList.remove("is-on"), 2400);
+    toastTimer = setTimeout(() => {
+      el.classList.remove("is-on");
+      toastLastText = "";
+    }, merged.length > 90 ? 5200 : 2400);
   }
 
   /* ------------------------------------------------------------- chord diagram */
@@ -247,6 +317,311 @@
     btn.setAttribute("aria-pressed", String(!store.muted));
     btn.title = store.muted ? "Sound off. Click to unmute." : "Sound on. Click to mute.";
     audio.setMuted(store.muted);
+  }
+
+  /* ------------------------------------------------------------------ daily quests & Belt EXP */
+
+  // Today's board. It rolls over at local midnight: counters, done and the
+  // difficulty pick all start again. Returns true when a new day began.
+  function ensureQuestDay() {
+    const today = localDay(new Date());
+    const fresh = { day: today, difficulty: null, counters: { levels: 0, stars: 0, seconds: 0, memory: 0 }, done: {} };
+    const q = store.quests;
+    if (!q || typeof q !== "object" || q.day !== today) {
+      store.quests = fresh;
+      return true;
+    }
+    if (!QUESTS[q.difficulty]) q.difficulty = null;
+    if (!q.counters || typeof q.counters !== "object") q.counters = fresh.counters;
+    QUEST_METRICS.forEach((key) => { q.counters[key] = Math.max(0, Math.floor(Number(q.counters[key]) || 0)); });
+    if (!q.done || typeof q.done !== "object") q.done = {};
+    if (!q.difficulty) q.done = {};
+    return false;
+  }
+
+  function questBoard() {
+    return store.quests && typeof store.quests === "object"
+      ? store.quests
+      : { day: null, difficulty: null, counters: { levels: 0, stars: 0, seconds: 0, memory: 0 }, done: {} };
+  }
+
+  function questTotalExp(id) {
+    return QUESTS[id].tasks.reduce((sum, task) => sum + task.exp, 0);
+  }
+
+  function todayTasks() {
+    const q = questBoard();
+    return q.difficulty && QUESTS[q.difficulty] ? QUESTS[q.difficulty].tasks : [];
+  }
+
+  // Quest EXP always goes to the belt you are earning right now.
+  function questTargetUnit() {
+    return Math.max(0, Math.min(BELTS.length - 1, activeUnitIndex()));
+  }
+
+  function beltExpOf(unit) {
+    return Math.max(0, Math.min(BELT_EXP_MAX, Math.floor(Number(store.beltExp && store.beltExp[unit]) || 0)));
+  }
+
+  // During finishLevel, completed-quest news is gathered here and shown on the
+  // result card instead of popping a toast underneath it.
+  let questCapture = null;
+
+  // Completes one quest: pays its EXP into the target belt, maxes the belt if
+  // the bar fills (Star Polish + Bonus Stars), and turns EXP past a maxed bar
+  // into Bonus Stars.
+  function completeQuest(task) {
+    const q = questBoard();
+    q.done[task.id] = true;
+    const unit = questTargetUnit();
+    const belt = BELTS[unit];
+    const before = beltExpOf(unit);
+    const toBar = Math.min(BELT_EXP_MAX - before, task.exp);
+    const overflow = task.exp - toBar;
+    const after = before + toBar;
+    store.beltExp[unit] = after;
+    const ev = {
+      id: task.id, title: task.title, exp: task.exp, expToBar: toBar, overflow: overflow,
+      unit: unit, beltName: belt.name, expBefore: before, expAfter: after,
+      maxedNow: before < BELT_EXP_MAX && after >= BELT_EXP_MAX,
+      polish: 0, bonusStars: 0, maxBonus: 0, overflowBonus: 0
+    };
+    if (ev.maxedNow) {
+      ev.polish = 1;
+      ev.maxBonus = MAXED_BONUS_STARS;
+      store.polish = (store.polish || 0) + 1;
+    }
+    if (overflow > 0) ev.overflowBonus = Math.max(1, Math.floor(overflow / BONUS_PER_OVERFLOW));
+    ev.bonusStars = ev.maxBonus + ev.overflowBonus;
+    if (ev.bonusStars > 0) store.bonusStars = (store.bonusStars || 0) + ev.bonusStars;
+    const bonusText = ev.maxBonus ? ` +1 Star Polish and ${ev.maxBonus} Bonus Stars for maxing the bar!` : "";
+    const overText = ev.overflowBonus ? ` ${ev.overflow} EXP past the maxed bar becomes ${ev.overflowBonus} Bonus Star${ev.overflowBonus === 1 ? "" : "s"}.` : "";
+    ev.toast = ev.expToBar > 0
+      ? `Quest complete: ${task.title}. +${ev.expToBar} EXP for ${belt.name} belt.${bonusText}${overText}`
+      : `Quest complete: ${task.title}. ${belt.name} belt EXP is already maxed:${overText}`;
+    saveStore();
+    return ev;
+  }
+
+  // Adds to today's quest counters and finishes any task whose target is met.
+  function bumpQuests(metric, amount) {
+    const events = [];
+    if (!(amount > 0)) return events;
+    ensureQuestDay();
+    const q = questBoard();
+    if (!q.difficulty) return events;
+    q.counters[metric] = (Number(q.counters[metric]) || 0) + amount;
+    todayTasks().forEach((task) => {
+      if (task.metric !== metric || q.done[task.id]) return;
+      if (q.counters[metric] >= task.target) events.push(completeQuest(task));
+    });
+    saveStore();
+    return events;
+  }
+
+  // A finished level run feeds the quests: one level, the stars it earned (a
+  // Star Polish counts) and From memory when the diagrams were switched off.
+  function recordFinishedLevel(starsAwarded, fromMemory) {
+    return bumpQuests("levels", 1)
+      .concat(bumpQuests("stars", starsAwarded))
+      .concat(fromMemory ? bumpQuests("memory", 1) : []);
+  }
+
+  // Completion news outside the result card: show a toast and refresh the board.
+  function handleQuestEvents(events) {
+    if (!events || !events.length) return;
+    if (questCapture) { events.forEach((ev) => questCapture.push(ev)); return; }
+    events.forEach((ev) => toast(ev.toast));
+    refreshQuestUI();
+  }
+
+  function refreshQuestUI() {
+    renderQuestBoard();
+    renderBeltPath();
+    renderBeltPanel();
+  }
+
+  // Pick today's difficulty. Changing your mind is fine until you bank the
+  // first reward of the day; progress counters are kept across a switch.
+  function chooseQuestDifficulty(id) {
+    if (!QUESTS[id]) return;
+    ensureQuestDay();
+    const q = questBoard();
+    if (q.difficulty === id) {
+      closeQuestDialog();
+      refreshQuestUI();
+      return;
+    }
+    if (q.difficulty && Object.keys(q.done).length) {
+      closeQuestDialog();
+      refreshQuestUI();
+      toast(`Today's quests are already set to ${QUESTS[q.difficulty].label}. A new pick arrives tomorrow.`);
+      return;
+    }
+    q.difficulty = id;
+    q.done = {};
+    saveStore();
+    closeQuestDialog();
+    refreshQuestUI();
+    toast(`${QUESTS[id].label} quests locked in for today. Rewards go to the ${BELTS[questTargetUnit()].name} belt.`);
+  }
+
+  function questProgressText(task, counters) {
+    const value = Math.min(task.target, Number(counters[task.metric]) || 0);
+    if (task.metric === "seconds") return `${formatClock(value)} / ${formatClock(task.target)}`;
+    if (task.metric === "stars") return `${value} / ${task.target} ★`;
+    return `${value} / ${task.target}`;
+  }
+
+  function renderQuestBoard() {
+    const board = $("#questBoard");
+    if (!board) return;
+    ensureQuestDay();
+    const q = questBoard();
+    const diff = q.difficulty ? QUESTS[q.difficulty] : null;
+    const unit = questTargetUnit();
+    const belt = BELTS[unit];
+    const exp = beltExpOf(unit);
+    const maxed = exp >= BELT_EXP_MAX;
+    const bonusStars = store.bonusStars || 0;
+    const polish = store.polish || 0;
+    const expPct = Math.round((exp / BELT_EXP_MAX) * 100);
+    const prizes = [];
+    if (polish > 0) prizes.push(`<span class="quest-prize is-polish" title="Star Polish ready: +1 star on your next finished level">✦ Star Polish ×${polish}</span>`);
+    prizes.push(`<span class="quest-prize" title="Bonus Stars from maxed belts and overflow EXP">★ ${bonusStars} Bonus Star${bonusStars === 1 ? "" : "s"}</span>`);
+    const expLine = `
+      <div class="quest-exp" style="--belt:${belt.colour}">
+        <div class="quest-exp-top">
+          <span class="quest-exp-name"><span class="quest-exp-dot" aria-hidden="true"></span>${escapeHtml(belt.name)} belt EXP <b>${maxed ? "MAX" : `${exp} / ${BELT_EXP_MAX}`}</b></span>
+          <span class="quest-exp-prizes">${prizes.join("")}</span>
+        </div>
+        <div class="quest-exp-bar" role="img" aria-label="${escapeHtml(belt.name)} belt EXP: ${exp} of ${BELT_EXP_MAX}${maxed ? ", maxed" : ""}"><div class="quest-exp-fill${maxed ? " is-max" : ""}" style="width:${expPct}%"></div></div>
+      </div>`;
+
+    let body = "";
+    let titleRow = `<h2 class="quest-title">Today's challenge</h2>`;
+    if (!diff) {
+      titleRow += `<span class="quest-diff is-none">Not picked yet</span>`;
+      body = `
+        <div class="quest-chooser">
+          <p class="quest-chooser-copy"><strong>Pick today's challenge to start earning Belt EXP.</strong> Every finished quest fills the ${escapeHtml(belt.name)} belt's EXP bar; maxing it pays out Bonus Stars and a Star Polish for your next level.</p>
+          <div class="quest-choose-row">
+            ${QUEST_ORDER.map((id) => {
+              const d = QUESTS[id];
+              return `<button class="quest-choose-btn is-${id}" type="button" data-quest-pick="${id}"><span class="quest-choose-name">${d.label}</span><small>${d.tasks.length} quests · ${questTotalExp(id)} EXP</small></button>`;
+            }).join("")}
+          </div>
+        </div>`;
+    } else {
+      const cleared = diff.tasks.filter((task) => q.done[task.id]).length;
+      const allDone = cleared === diff.tasks.length;
+      titleRow += `<span class="quest-diff is-${q.difficulty}">${diff.label}</span>`;
+      if (cleared === 0 && !practice.running) titleRow += `<button class="link-btn quest-change" type="button" data-quest-change>Change difficulty</button>`;
+      titleRow += `<span class="quest-cleared">${allDone ? "All done today. Bravo!" : `${cleared} of ${diff.tasks.length} cleared`}</span>`;
+      body = `
+        <div class="quest-tasks${diff.tasks.length === 4 ? " is-four" : ""}">
+          ${diff.tasks.map((task) => {
+            const done = q.done[task.id] === true;
+            const rawValue = Number(q.counters[task.metric]) || 0;
+            const pct = done ? 100 : Math.max(0, Math.min(100, Math.round((rawValue / task.target) * 100)));
+            return `
+              <article class="quest-task${done ? " is-done" : ""}" data-quest="${task.id}">
+                <div class="quest-task-head">
+                  <span class="quest-task-state" aria-hidden="true">${done ? "✓" : ""}</span>
+                  <h3 class="quest-task-title">${escapeHtml(task.title)}</h3>
+                </div>
+                <p class="quest-task-desc">${escapeHtml(task.desc)}</p>
+                <div class="quest-task-foot">
+                  <div class="quest-task-progress">
+                    <div class="quest-task-track" role="img" aria-label="${done ? "Complete" : `${pct}% complete`}"><div class="quest-task-fill" style="width:${pct}%"></div></div>
+                    <span class="quest-task-count">${done ? "Done" : questProgressText(task, q.counters)}</span>
+                  </div>
+                  <span class="quest-task-reward">${done ? `+${task.exp} EXP banked` : `+${task.exp} EXP`}</span>
+                </div>
+              </article>`;
+          }).join("")}
+        </div>`;
+    }
+
+    board.innerHTML = `
+      <div class="quest-head">
+        <div class="quest-title-wrap">
+          <p class="quest-kicker">Daily quests <span class="quest-kicker-dot" aria-hidden="true">·</span> <span class="quest-reset">Resets every day</span></p>
+          <div class="quest-title-row">${titleRow}</div>
+        </div>
+        ${expLine}
+      </div>
+      ${body}`;
+  }
+
+  let lastQuestFocus = null;
+
+  function openQuestDialog() {
+    if (practice.running) return;
+    const dialog = $("#questDialog");
+    if (!dialog || !dialog.hidden) return;
+    ensureQuestDay();
+    const q = questBoard();
+    const chosen = q.difficulty ? QUESTS[q.difficulty] : null;
+    const canSwitch = !chosen || Object.keys(q.done).length === 0;
+    const today = new Date();
+    let dateLabel = localDay(today);
+    try { dateLabel = today.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" }); } catch (err) { /* keep the plain date */ }
+    lastQuestFocus = document.activeElement && document.activeElement !== document.body ? document.activeElement : null;
+    dialog.innerHTML = `
+      <div class="result-card quest-card" role="dialog" aria-modal="true" aria-labelledby="questDialogTitle">
+        <button class="result-close" type="button" data-quest-close aria-label="Close quest picker">×</button>
+        <p class="result-kicker">${escapeHtml(dateLabel)} · Daily quests</p>
+        <h2 class="result-title" id="questDialogTitle">Pick today's challenge</h2>
+        <p class="quest-card-lede">Finish quests to earn <strong>Belt EXP</strong> for the belt you are working on. Fill its bar to ${BELT_EXP_MAX} to max the belt: that pays a <strong>Star Polish</strong> (+1 star on your next finished level) and <strong>${MAXED_BONUS_STARS} Bonus Stars</strong>. Any EXP past a maxed bar turns into more Bonus Stars.</p>
+        <div class="quest-options">
+          ${QUEST_ORDER.map((id) => {
+            const d = QUESTS[id];
+            const isChosen = !!chosen && q.difficulty === id;
+            const locked = !!chosen && !isChosen && !canSwitch;
+            const cta = isChosen ? "Chosen for today ✓" : chosen ? (canSwitch ? `Switch to ${d.label}` : "Locked in for today") : `Choose ${d.label}`;
+            return `
+              <button class="quest-option is-${id}${isChosen ? " is-chosen" : ""}" type="button" data-quest-pick="${id}" ${locked ? "disabled" : ""} aria-pressed="${isChosen}">
+                <span class="quest-option-top"><span class="quest-option-name">${d.label}</span><span class="quest-option-exp">${questTotalExp(id)} EXP</span></span>
+                <span class="quest-option-blurb">${escapeHtml(d.blurb)} · ${d.time}</span>
+                <ul class="quest-option-tasks">${d.tasks.map((task) => `<li>${escapeHtml(task.title)} <em>+${task.exp} EXP</em></li>`).join("")}</ul>
+                <span class="quest-option-cta">${cta}</span>
+              </button>`;
+          }).join("")}
+        </div>
+        <p class="quest-card-note">${chosen ? (canSwitch ? "You can still switch difficulty until you bank your first quest reward today." : "Today's quests are locked in. A new pick arrives tomorrow.") : "One difficulty per day. If you close this, you can pick from the Daily quests card in the Practice room."}</p>
+      </div>`;
+    dialog.hidden = false;
+    const focusTarget = $(".quest-option.is-chosen", dialog) || $(".quest-option:not([disabled])", dialog) || $("[data-quest-close]", dialog);
+    if (focusTarget) focusTarget.focus();
+  }
+
+  function closeQuestDialog() {
+    const dialog = $("#questDialog");
+    if (!dialog || dialog.hidden) return;
+    dialog.hidden = true;
+    dialog.innerHTML = "";
+    if (lastQuestFocus && document.contains(lastQuestFocus) && typeof lastQuestFocus.focus === "function") lastQuestFocus.focus();
+    lastQuestFocus = null;
+  }
+
+  function maybeOpenDailyQuests() {
+    ensureQuestDay();
+    const q = questBoard();
+    if (!q.difficulty && !practice.running) openQuestDialog();
+  }
+
+  // Midnight can pass while the app stays open. Roll the board over and, when
+  // the learner is back in the app, offer the new day's picker.
+  function checkQuestRollover(showPicker) {
+    const today = localDay(new Date());
+    const q = store.quests;
+    if (q && q.day === today) return false;
+    ensureQuestDay();
+    saveStore();
+    refreshQuestUI();
+    if (showPicker) maybeOpenDailyQuests();
+    return true;
   }
 
   /* ------------------------------------------------------------------ LEARN view */
@@ -384,7 +759,10 @@
       tab.setAttribute("aria-selected", String(on));
     });
 
-    if (view === "practice") refreshPracticeUI();
+    if (view === "practice") {
+      refreshPracticeUI();
+      maybeOpenDailyQuests();
+    }
     if (view === "songs") closeSong();
 
     try {
@@ -785,11 +1163,12 @@
       const current = i === active && !done;
       const locked = !has && !current;
       const selected = i === viewUnit;
+      const maxed = beltExpOf(i) >= BELT_EXP_MAX;
       const state = has ? "Earned" : current ? "In progress" : i > active ? "Locked" : "Open";
       return `
         <li class="belt-item">
-          <button type="button" class="belt-btn${has ? " is-earned" : ""}${current ? " is-current" : ""}${locked ? " is-locked" : ""}${selected ? " is-selected" : ""}" data-belt="${i}" style="--belt:${b.colour};--belt-ink:${beltInk(b.colour)}" aria-label="${b.name} belt, unit ${i + 1}: ${escapeHtml(b.title)}. ${state}." aria-pressed="${selected}" title="${b.name} belt: ${escapeHtml(b.title)}">
-            <span class="belt-band" aria-hidden="true"><span class="belt-knot"></span>${has ? `<span class="belt-tick">✓</span>` : ""}</span>
+          <button type="button" class="belt-btn${has ? " is-earned" : ""}${current ? " is-current" : ""}${locked ? " is-locked" : ""}${selected ? " is-selected" : ""}${maxed ? " is-maxed" : ""}" data-belt="${i}" style="--belt:${b.colour};--belt-ink:${beltInk(b.colour)}" aria-label="${b.name} belt, unit ${i + 1}: ${escapeHtml(b.title)}. ${state}.${maxed ? " Belt EXP maxed." : ""}" aria-pressed="${selected}" title="${b.name} belt: ${escapeHtml(b.title)}${maxed ? " · Max EXP ★" : ""}">
+            <span class="belt-band" aria-hidden="true"><span class="belt-knot"></span>${has ? `<span class="belt-tick">✓</span>` : ""}${maxed ? `<span class="belt-crest">★</span>` : ""}</span>
             <span class="belt-name">${b.name}</span>
           </button>
         </li>`;
@@ -811,6 +1190,16 @@
     const hasBelt = u < earned || done;
     const isActiveUnit = u === active && !done;
     const unitLocked = !hasBelt && !isActiveUnit && u > active;
+
+    // Belt EXP from daily quests. Maxing the bar earns the belt's golden crest
+    // and a Star Polish token; while the belt is already maxed, further quest
+    // EXP turns into Bonus Stars.
+    const exp = beltExpOf(u);
+    const expMaxed = exp >= BELT_EXP_MAX;
+    const expPct = Math.round((exp / BELT_EXP_MAX) * 100);
+    const expNote = isActiveUnit
+      ? (expMaxed ? ((store.polish || 0) > 0 ? "Maxed · Star Polish ready" : "Maxed · quests pay Bonus Stars") : "Daily quests fill this bar")
+      : (expMaxed ? "Maxed · Belt Bonus earned" : "From daily quests");
 
     const selectedKey = activeLevel().key;
 
@@ -861,6 +1250,13 @@
             <span class="unit-stars"><b>${stars}</b> of ${LEVELS_PER_BELT * 3} ★ collected</span>
           </div>
           <div class="track"><div class="fill" style="width:${Math.round((mastered / LEVELS_PER_BELT) * 100)}%"></div></div>
+        </div>
+        <div class="unit-exp${expMaxed ? " is-max" : ""}">
+          <div class="unit-exp-top">
+            <span class="unit-exp-label">${expMaxed ? `<span aria-hidden="true">★</span> ` : ""}Belt EXP <b>${expMaxed ? "MAX" : `${exp} / ${BELT_EXP_MAX}`}</b></span>
+            <span class="unit-exp-note">${expNote}</span>
+          </div>
+          <div class="track unit-exp-track" role="img" aria-label="Belt EXP ${exp} of ${BELT_EXP_MAX}${expMaxed ? ", maxed" : ""}"><div class="fill unit-exp-fill" style="width:${expPct}%"></div></div>
         </div>
       </div>
       <ol class="level-list" aria-label="Levels in unit ${u + 1}, ${escapeHtml(belt.title)}">${rows}</ol>
@@ -1150,6 +1546,7 @@
   }
 
   function refreshPracticeUI() {
+    renderQuestBoard();
     renderProgList();
     renderBeltPath();
     renderBeltPanel();
@@ -1166,6 +1563,7 @@
     $("#freePanel").hidden = !free;
     $("#beltPanel").hidden = free;
     $("#beltPath").hidden = free;
+    $("#questBoard").hidden = free;
     $("#memoryWrap").hidden = free;
     $("#micWrap").hidden = free;
     refreshPracticeUI();
@@ -1572,48 +1970,54 @@
   function finishLevel() {
     if (!practice.running || practice.mode !== "level" || !practice.level) return;
     const lv = practice.level;
-    const stars = practice.memory ? 3 : 2;
+    const fromMemory = practice.memory;
     const prev = levelBest(lv.key);
     const earnedBefore = beltsEarned();
     const run = practice.micRun || null;
+    const verdict = run ? micVerdict(run) : null;
 
-    if (run) {
-      const verdict = micVerdict(run);
-      if (!verdict.ok) {
-        // The mic didn't hear enough of the changes, so this run earns no stars.
-        stopPractice(true, { completed: true });
-        renderBeltPath();
-        renderBeltPanel();
-        updateStageChrome();
-        showMicMissResult(lv, verdict, prev);
-        return;
-      }
-      if (stars > prev) store.stars[lv.key] = stars;
-      store.verified[lv.key] = true;
+    if (verdict && !verdict.ok) {
+      // The mic didn't hear enough of the changes, so this run earns no stars
+      // and doesn't count as a finished level for the daily quests.
       stopPractice(true, { completed: true });
-      saveStore();
-      updateStats();
-
-      const earnedAfter = beltsEarned();
-      ensureSelection();
       renderBeltPath();
       renderBeltPanel();
       updateStageChrome();
-      showResult(lv, stars, prev, earnedBefore, earnedAfter, verdict);
+      showMicMissResult(lv, verdict, prev);
       return;
     }
 
+    // Base stars: two for finishing with diagrams, three from memory. A Star
+    // Polish token (a maxed-belt Belt Bonus) lifts a two-star run to three if
+    // that actually beats the best already banked for this level.
+    let stars = fromMemory ? 3 : 2;
+    let polished = false;
+    if (stars < 3 && (store.polish || 0) > 0 && stars + 1 > prev) {
+      store.polish -= 1;
+      stars += 1;
+      polished = true;
+    }
+
+    // The result card collects any quests finished by this run (including a
+    // "practise for N minutes" quest topped up by the time just played).
+    questCapture = [];
+    if (verdict) store.verified[lv.key] = true;
     if (stars > prev) store.stars[lv.key] = stars;
     stopPractice(true, { completed: true });
+    const questEvents = questCapture || [];
+    questCapture = null;
+    const levelEvents = recordFinishedLevel(stars, fromMemory);
+    const allQuestEvents = questEvents.concat(levelEvents);
     saveStore();
     updateStats();
 
     const earnedAfter = beltsEarned();
     ensureSelection();
+    renderQuestBoard();
     renderBeltPath();
     renderBeltPanel();
     updateStageChrome();
-    showResult(lv, stars, prev, earnedBefore, earnedAfter, null);
+    showResult(lv, stars, prev, earnedBefore, earnedAfter, verdict, { polished: polished, questEvents: allQuestEvents });
   }
 
   function closeResult() {
@@ -1636,13 +2040,44 @@
       </div>`;
   }
 
-  function showResult(lv, stars, prev, earnedBefore, earnedAfter, verdict) {
+  // "Daily quests complete" block shown on the level result card.
+  function resultQuestBlock(events) {
+    if (!events || !events.length) return "";
+    const rows = events.map((ev) => {
+      const parts = [];
+      if (ev.expToBar > 0) parts.push(`+${ev.expToBar} EXP`);
+      if (ev.maxedNow) {
+        parts.push("belt MAXED");
+        parts.push("+1 Star Polish");
+        parts.push(`+${ev.maxBonus} Bonus Stars`);
+      }
+      if (ev.overflowBonus > 0) parts.push(`+${ev.overflowBonus} overflow Bonus Star${ev.overflowBonus === 1 ? "" : "s"}`);
+      const foot = ev.maxedNow
+        ? `${ev.beltName} belt EXP is now maxed.`
+        : ev.expToBar > 0
+          ? `${ev.beltName} belt EXP: ${ev.expAfter} / ${BELT_EXP_MAX}`
+          : `${ev.beltName} belt EXP is already maxed.`;
+      return `<li><span class="result-quest-check" aria-hidden="true">✓</span><span><strong>${escapeHtml(ev.title)}</strong> <em>${escapeHtml(parts.join(" · "))}</em><small>${escapeHtml(foot)}</small></span></li>`;
+    }).join("");
+    return `
+      <div class="result-quests">
+        <p class="result-quests-title">Daily quest${events.length === 1 ? "" : "s"} complete</p>
+        <ul>${rows}</ul>
+      </div>`;
+  }
+
+  function showResult(lv, stars, prev, earnedBefore, earnedAfter, verdict, bonus) {
     const overlay = $("#levelResult");
     if (!overlay) return;
     const belt = BELTS[lv.unitIndex];
     const earnedBelt = earnedAfter > earnedBefore ? BELTS[earnedAfter - 1] : null;
     const doneAll = earnedAfter >= BELTS.length;
-    const heading = stars === 3 ? "Three stars. Played from memory!" : "Two stars. Level mastered!";
+    const extra = bonus || {};
+    const polished = extra.polished === true;
+    const questEvents = Array.isArray(extra.questEvents) ? extra.questEvents : [];
+    const heading = stars === 3
+      ? (polished ? "Three stars. Polished by your Belt Bonus!" : "Three stars. Played from memory!")
+      : "Two stars. Level mastered!";
     const note = prev > stars ? ` · your best of ${prev} still counts` : "";
     const nextBelt = doneAll ? null : BELTS[Math.min(earnedAfter, BELTS.length - 1)];
     const masteredInUnit = doneAll ? LEVELS_PER_BELT : masteredCount() - earnedAfter * LEVELS_PER_BELT;
@@ -1655,6 +2090,16 @@
         <h2 class="result-title" id="resultTitle">${heading}</h2>
         <p class="result-sub">${escapeHtml(lv.isTest ? `${belt.name} belt test` : lv.chords.join(" · "))} at ${lv.bpm} BPM${note}</p>
         ${verdict ? micResultBlock(verdict) : ""}
+        ${polished ? `
+          <div class="result-bonus">
+            <span class="result-bonus-icon" aria-hidden="true">✦</span>
+            <div class="result-bonus-copy">
+              <p class="result-bonus-title">Star Polish applied: +1 star</p>
+              <p class="result-bonus-sub">Your maxed belt bonus lifted this run to three stars${(store.polish || 0) > 0 ? ` · ${store.polish} more polish ${store.polish === 1 ? "token" : "tokens"} ready` : ""}.</p>
+            </div>
+          </div>` : ""}
+        ${resultQuestBlock(questEvents)}
+        ${!polished && (store.polish || 0) > 0 ? `<p class="result-polish-note"><span aria-hidden="true">✦</span> Star Polish ready: your next finished level earns +1 star (up to three).</p>` : ""}
         ${earnedBelt ? `
           <div class="result-belt" style="--belt:${earnedBelt.colour};--belt-ink:${beltInk(earnedBelt.colour)}">
             <span class="result-belt-band" aria-hidden="true"><span class="belt-knot"></span></span>
@@ -1735,8 +2180,11 @@
       store.streak = 1;
       store.lastDay = today;
     }
+    // Daily quests: minutes on a level run or a Free strum session both count.
+    const questEvents = bumpQuests("seconds", whole);
     saveStore();
     updateStats();
+    handleQuestEvents(questEvents);
   }
 
   function chooseProgression(id) {
@@ -2204,11 +2652,34 @@
       else startPractice();
     });
 
+    // daily quests: difficulty buttons on the board, and the daily picker dialog
+    $("#questBoard").addEventListener("click", (event) => {
+      const pick = event.target.closest("[data-quest-pick]");
+      if (pick) { chooseQuestDifficulty(pick.dataset.questPick); return; }
+      if (event.target.closest("[data-quest-change]")) openQuestDialog();
+    });
+    $("#questDialog").addEventListener("click", (event) => {
+      const dialog = $("#questDialog");
+      if (event.target === dialog || event.target.closest("[data-quest-close]")) { closeQuestDialog(); return; }
+      const pick = event.target.closest("[data-quest-pick]");
+      if (pick && !pick.disabled) chooseQuestDifficulty(pick.dataset.questPick);
+    });
+    // midnight can pass while the app stays open: roll the board over, and when
+    // the learner comes back to the app offer the new day's picker.
+    setInterval(() => {
+      if (currentView === "practice") checkQuestRollover(true);
+    }, 60000);
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") checkQuestRollover(true);
+    });
+
     // space bar transport inside practice view
     document.addEventListener("keydown", (event) => {
       if (event.code === "Space" && currentView === "practice") {
         const tag = (event.target.tagName || "").toLowerCase();
         if (["input", "button", "textarea", "select", "a"].includes(tag) || event.target.isContentEditable) return;
+        const questDialog = $("#questDialog");
+        if (questDialog && !questDialog.hidden) return;
         const result = $("#levelResult");
         if (result && !result.hidden) return;
         event.preventDefault();
@@ -2216,6 +2687,8 @@
         else startPractice();
       }
       if (event.key === "Escape") {
+        const questDialog = $("#questDialog");
+        if (questDialog && !questDialog.hidden) { closeQuestDialog(); return; }
         const result = $("#levelResult");
         if (result && !result.hidden) closeResult();
         else closeSong();
@@ -2313,6 +2786,12 @@
       // go() smooth-scrolls to top; on first load just snap there.
       window.scrollTo(0, 0);
     }
+
+    // Entering the app on a day without a pick yet brings up today's quest
+    // difficulty chooser (Easy, Medium or Hard) over whichever view is open.
+    ensureQuestDay();
+    saveStore();
+    maybeOpenDailyQuests();
   }
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);

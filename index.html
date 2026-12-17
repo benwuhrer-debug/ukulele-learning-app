@@ -163,6 +163,9 @@
       </div>
     </div>
 
+    <!-- Daily quests & Belt EXP, filled by JS -->
+    <section class="quest-board card" id="questBoard" aria-label="Daily quests"><!-- filled by JS --></section>
+
     <section class="belt-path card" id="beltPath" aria-label="Your belt journey">
       <div class="belt-next" id="beltNext"><!-- filled by JS --></div>
       <ol class="belt-track" id="beltTrack"><!-- filled by JS --></ol>
@@ -353,6 +356,8 @@
 <span class="sr-only" id="countLive" role="status" aria-live="assertive" aria-atomic="true"></span>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<div class="quest-dialog" id="questDialog" hidden><!-- daily quest difficulty picker, filled by JS --></div>
 
 <div class="level-result" id="levelResult" hidden><!-- result card filled by JS --></div>
 
