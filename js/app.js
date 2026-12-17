@@ -2689,6 +2689,7 @@
       overlay.hidden = true;
       overlay.innerHTML = "";
     }
+    tutorialState = null;
   }
 
   function micResultBlock(verdict) {
@@ -2729,6 +2730,101 @@
       </div>`;
   }
 
+  /* ---- next-chord tutorial shown at the end of a belt test ---- */
+
+  // Each belt's belt test lists every chord the belt uses. A chord that has not
+  // appeared in any earlier belt is new in that belt. Finishing a belt test
+  // shows how to play the new chord(s) of the belt that comes next; if the next
+  // belt brings no new chord (it mixes old chords in a new way), the tutorial is
+  // a refresher on the first chord of its belt test. The Black belt test ends
+  // the run, so it has no next belt and no tutorial.
+  const NEXT_CHORD_TUTORIALS = (function () {
+    const seen = new Set();
+    const belts = BELTS.map((belt) => {
+      const vocab = belt.plan[LEVELS_PER_BELT - 1].chords.filter((id) => byId[id]);
+      const fresh = vocab.filter((id) => !seen.has(id));
+      vocab.forEach((id) => seen.add(id));
+      return { fresh: fresh, first: vocab[0] || "C" };
+    });
+    return BELTS.map((belt, u) => {
+      if (u >= BELTS.length - 1) return null;
+      const next = belts[u + 1];
+      const nextBelt = BELTS[u + 1];
+      const hasNew = next.fresh.length > 0;
+      return {
+        beltIndex: u + 1,
+        beltName: nextBelt.name,
+        fresh: hasNew,
+        chords: hasNew ? next.fresh : [next.first]
+      };
+    });
+  })();
+
+  let tutorialState = null;
+
+  function nextChordTutorial(lv) {
+    if (!lv || !lv.isTest) return null;
+    return NEXT_CHORD_TUTORIALS[lv.unitIndex] || null;
+  }
+
+  function tutorialMarkup() {
+    const t = tutorialState;
+    if (!t) return "";
+    const chord = byId[t.chords[t.index]];
+    if (!chord) return "";
+    const fingers = [];
+    const openStrings = [];
+    chord.frets.forEach((fret, i) => {
+      if (fret === 0) openStrings.push(STRING_NAMES[i]);
+      else fingers.push({ finger: chord.fingers[i], string: STRING_NAMES[i], fret: fret });
+    });
+    let steps = fingers
+      .map((f) => `<li><span class="dot">${f.finger || "•"}</span><span><strong>${FINGER_NAMES[f.finger] || "Finger"}</strong> on the ${f.string} string, fret ${f.fret}</span></li>`)
+      .join("");
+    if (openStrings.length) {
+      const s = openStrings.join(", ");
+      steps += `<li><span class="dot open">○</span><span><strong>${s}</strong> ${openStrings.length > 1 ? "strings ring" : "string rings"} open</span></li>`;
+    }
+    const multi = t.chords.length > 1;
+    const nav = multi ? `
+      <div class="result-tutorial-nav">
+        <button class="result-tutorial-arrow" type="button" data-tut-prev ${t.index === 0 ? "disabled" : ""} aria-label="Previous chord">Back</button>
+        <span class="result-tutorial-dots" role="group" aria-label="Chords to learn for the ${escapeHtml(t.beltName)} belt">${t.chords.map((id, i) => `<button type="button" class="result-tutorial-dot${i === t.index ? " is-on" : ""}" data-tut-step="${i}" aria-pressed="${i === t.index}" aria-label="Chord ${i + 1} of ${t.chords.length}: ${escapeHtml(id)}">${escapeHtml(id)}</button>`).join("")}</span>
+        <button class="result-tutorial-arrow" type="button" data-tut-next ${t.index >= t.chords.length - 1 ? "disabled" : ""} aria-label="Next chord">Next chord</button>
+      </div>` : "";
+    return `
+      <section class="result-tutorial" aria-label="Tutorial: how to play ${escapeHtml(chord.id)}">
+        <div class="result-tutorial-head">
+          <p class="result-tutorial-kicker"><span class="result-tutorial-tag">${t.fresh ? "Next chord" : "Chord refresher"}</span>${t.fresh ? `New in the ${escapeHtml(t.beltName)} belt` : `Coming up in the ${escapeHtml(t.beltName)} belt`}</p>
+          <h3 class="result-tutorial-title">How to play <span class="result-tutorial-chord">${escapeHtml(chord.id)}</span></h3>
+          ${multi ? `<p class="result-tutorial-count">Chord ${t.index + 1} of ${t.chords.length} for the ${escapeHtml(t.beltName)} belt</p>` : ""}
+        </div>
+        <div class="result-tutorial-body">
+          <div class="result-tutorial-diagram">${chordSVG(chord, { labels: true })}</div>
+          <div class="result-tutorial-info">
+            <p class="result-tutorial-label">Where your fingers go</p>
+            <ul class="result-tutorial-fingers">${steps}</ul>
+            <p class="result-tutorial-tip"><strong>Try this:</strong> ${escapeHtml(chord.tip)}</p>
+            <button class="btn btn-ghost result-tutorial-hear" type="button" data-tut-hear="${escapeHtml(chord.id)}">
+              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 8h2.6L10 5.2v9.6L6.6 12H4z" fill="currentColor"/><path d="M12.6 7.6a3.4 3.4 0 0 1 0 4.8M14.6 5.6a6.2 6.2 0 0 1 0 8.8" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg>
+              Hear ${escapeHtml(chord.id)}
+            </button>
+          </div>
+        </div>
+        ${nav}
+      </section>`;
+  }
+
+  function renderTutorial(focusSelector) {
+    const holder = $("#resultTutorial");
+    if (!holder) return;
+    holder.innerHTML = tutorialMarkup();
+    if (focusSelector) {
+      const target = $(focusSelector, holder);
+      if (target) target.focus();
+    }
+  }
+
   function showResult(lv, stars, prev, verdict, bonus) {
     const overlay = $("#levelResult");
     if (!overlay) return;
@@ -2752,6 +2848,14 @@
     const showUnit = !doneAll && !earnedBelt && openAccess() ? lv.unitIndex : nextUnit;
     const nextName = BELTS[showUnit].name;
     const masteredInUnit = doneAll ? LEVELS_PER_BELT : unitMastered(showUnit);
+
+    // A finished belt test ends with a short tutorial on the next chord(s)
+    // coming up in the next belt. It starts on the first chord every time.
+    tutorialState = null;
+    const tutorial = nextChordTutorial(lv);
+    if (tutorial) {
+      tutorialState = { chords: tutorial.chords.slice(), beltName: tutorial.beltName, fresh: tutorial.fresh, index: 0 };
+    }
 
     overlay.innerHTML = `
       <div class="result-card" role="dialog" aria-modal="true" aria-labelledby="resultTitle">
@@ -2789,6 +2893,7 @@
               <p class="result-tier-sub">${escapeHtml(tierAdvance.sub)}</p>
             </div>
           </div>` : ""}
+        ${tutorialState ? `<div id="resultTutorial">${tutorialMarkup()}</div>` : ""}
         ${doneAll ? `<p class="result-note">${store.pathComplete ? "The belt path is complete: White to Black, three runs, every belt earned." : "All twenty belts are yours, from White all the way to Black. Extraordinary."}</p>` : `
           <div class="result-progress">
             <div class="result-progress-top"><span>${earnedBelt ? "Next belt" : "Towards your next belt"}: ${escapeHtml(nextName)}</span><span>${masteredInUnit} / ${LEVELS_PER_BELT}</span></div>
@@ -3840,6 +3945,37 @@
         renderBeltPanel();
         updateStageChrome();
         toast("Mic check is off. This level counts on trust again.");
+        return;
+      }
+      // next-chord tutorial: hear the chord, flip between chords of the next belt
+      const tutHear = event.target.closest("[data-tut-hear]");
+      if (tutHear && tutorialState) {
+        const chord = byId[tutHear.dataset.tutHear];
+        if (chord) {
+          audio.unlock();
+          audio.strum(chord);
+          const diagram = $(".result-tutorial-diagram", overlay);
+          if (diagram) {
+            diagram.classList.remove("pulse");
+            void diagram.offsetWidth;
+            diagram.classList.add("pulse");
+          }
+        }
+        return;
+      }
+      const tutStep = event.target.closest("[data-tut-step]");
+      if (tutStep && tutorialState) {
+        const next = Math.max(0, Math.min(tutorialState.chords.length - 1, Number(tutStep.dataset.tutStep) || 0));
+        tutorialState.index = next;
+        renderTutorial(`[data-tut-step="${next}"]`);
+        return;
+      }
+      const tutArrow = event.target.closest("[data-tut-prev], [data-tut-next]");
+      if (tutArrow && tutorialState) {
+        const dir = tutArrow.hasAttribute("data-tut-next") ? 1 : -1;
+        const next = Math.max(0, Math.min(tutorialState.chords.length - 1, tutorialState.index + dir));
+        tutorialState.index = next;
+        renderTutorial(`[data-tut-step="${next}"]`);
         return;
       }
       if (event.target.closest("[data-result-next]")) {
