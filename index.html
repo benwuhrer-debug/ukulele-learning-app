@@ -615,7 +615,7 @@
       <div>
         <p class="eyebrow">Beyond the first 22</p>
         <h1>Special chords, <span class="accent">every colour</span></h1>
-        <p class="lede">Nine chord families in all twelve keys: 108 shapes to explore, from bright majors to funky ninths. Tap a book on the shelf to see where your fingers go and hear how it sounds, and switch between the bookshelf and chord cards any time. These live on their own shelf, separate from the 22 chords in your Chords library and belt path.</p>
+        <p class="lede">Nine chord families in all twelve keys: 108 shapes to explore, from bright majors to funky ninths. Tap a book on the shelf to pull it out, see where your fingers go and hear how it sounds. Customise picks which chords stay on your shelf, and Shelf / Cards changes how they look. These live on their own shelf, separate from the 22 chords in your Chords library and belt path.</p>
       </div>
     </div>
 
@@ -628,14 +628,21 @@
         <div class="library-head special-library-head">
           <div class="special-title-row">
             <h2 class="section-title" id="specialShelfTitle">All 108 chords</h2>
-            <div class="view-switch" id="specialViewSwitch" role="group" aria-label="How to show special chords">
-              <button class="view-switch-btn is-active" type="button" data-special-view="shelf" aria-pressed="true">
-                <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="3.4" width="3.6" height="13.2" rx="1" fill="currentColor"/><rect x="8" y="3.4" width="3.6" height="13.2" rx="1" fill="currentColor"/><rect x="13" y="4.1" width="3.4" height="12.8" rx="1" fill="currentColor" transform="rotate(9 14.7 10.5)"/></svg>
-                Shelf
-              </button>
-              <button class="view-switch-btn" type="button" data-special-view="cards" aria-pressed="false">
-                <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="3" width="6.2" height="6.2" rx="1.6" fill="currentColor"/><rect x="10.8" y="3" width="6.2" height="6.2" rx="1.6" fill="currentColor"/><rect x="3" y="10.8" width="6.2" height="6.2" rx="1.6" fill="currentColor"/><rect x="10.8" y="10.8" width="6.2" height="6.2" rx="1.6" fill="currentColor"/></svg>
-                Cards
+            <div class="special-tools">
+              <div class="view-switch" id="specialViewSwitch" role="group" aria-label="How to show special chords">
+                <button class="view-switch-btn is-active" type="button" data-special-view="shelf" aria-pressed="true">
+                  <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="3.4" width="3.6" height="13.2" rx="1" fill="currentColor"/><rect x="8" y="3.4" width="3.6" height="13.2" rx="1" fill="currentColor"/><rect x="13" y="4.1" width="3.4" height="12.8" rx="1" fill="currentColor" transform="rotate(9 14.7 10.5)"/></svg>
+                  Shelf
+                </button>
+                <button class="view-switch-btn" type="button" data-special-view="cards" aria-pressed="false">
+                  <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="3" width="6.2" height="6.2" rx="1.6" fill="currentColor"/><rect x="10.8" y="3" width="6.2" height="6.2" rx="1.6" fill="currentColor"/><rect x="3" y="10.8" width="6.2" height="6.2" rx="1.6" fill="currentColor"/><rect x="10.8" y="10.8" width="6.2" height="6.2" rx="1.6" fill="currentColor"/></svg>
+                  Cards
+                </button>
+              </div>
+              <button class="customise-btn" id="specialCustomiseBtn" type="button" aria-haspopup="dialog" aria-label="Customise your shelf. All 108 chords picked.">
+                <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5.5h5M11 5.5h6M3 10h10M16 10h1M3 14.5h2M8 14.5h9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" fill="none"/><circle cx="9.5" cy="5.5" r="2" fill="currentColor"/><circle cx="14.5" cy="10" r="2" fill="currentColor"/><circle cx="6.5" cy="14.5" r="2" fill="currentColor"/></svg>
+                Customise
+                <span class="customise-count" id="specialCustomiseCount" aria-hidden="true">108</span>
               </button>
             </div>
           </div>
@@ -683,6 +690,8 @@
 <div class="quest-dialog" id="questDialog" hidden><!-- daily quest difficulty picker, filled by JS --></div>
 
 <div class="quest-dialog" id="advancedDialog" hidden><!-- Advanced belt controls, filled by JS --></div>
+
+<div class="quest-dialog special-dialog" id="specialDialog" hidden><!-- Special chord picker, filled by JS --></div>
 
 <div class="level-result" id="levelResult" hidden><!-- result card filled by JS --></div>
 

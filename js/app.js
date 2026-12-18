@@ -100,6 +100,7 @@
     easy: false,            // Easy mode (Advanced panel only): every belt open, every level short, slow, Am C G F and lenient
     focusBelt: null,        // belt picked in Advanced access or Easy mode (0..19), or null for the first unearned one
     specialView: "shelf",   // Special tab display: "shelf" (books on shelves) or "cards" (chord cards)
+    specialPick: null,      // Special chords picked for the shelf: null = all 108, or an array of chord ids
     tier: 0,                // current belt run: 0 normal, 1 Very Hard, 2 Master Hard
     ukePoints: 0,           // UKE Points: 0 at the start, 1 after the normal Black belt, 15 after the Very Hard Black belt
     pathComplete: false,    // true once the Master Hard Black belt is finished
@@ -272,6 +273,12 @@
       if (pathComplete) tier = 2;
       if (tier >= 1 && !pathComplete) ukePoints = Math.max(ukePoints, VERY_HARD_POINT);
       if (tier === 2) ukePoints = Math.max(ukePoints, MASTER_HARD_POINT);
+      // Chords picked for the Special shelf. Missing or all 108 means the full shelf.
+      let specialPick = null;
+      if (Array.isArray(parsed.specialPick)) {
+        const kept = new Set(parsed.specialPick.filter((id) => specialById[id]));
+        specialPick = kept.size >= SPECIAL_CHORDS.length ? null : SPECIAL_CHORDS.filter((c) => kept.has(c.id)).map((c) => c.id);
+      }
       return {
         ...defaults,
         ...parsed,
@@ -283,6 +290,7 @@
         easy: parsed.easy === true,
         focusBelt: Number.isInteger(parsed.focusBelt) && parsed.focusBelt >= 0 && parsed.focusBelt < BELTS.length ? parsed.focusBelt : null,
         specialView: parsed.specialView === "cards" ? "cards" : "shelf",
+        specialPick: specialPick,
         tier: tier,
         ukePoints: ukePoints,
         pathComplete: pathComplete,
@@ -887,6 +895,27 @@
   let selectedSpecial = "C";
   let specialView = store.specialView === "cards" ? "cards" : "shelf";
 
+  // Chords picked for the shelf, in shelf order. null in the store means all 108.
+  function specialPickedIds() {
+    if (!Array.isArray(store.specialPick)) return SPECIAL_CHORDS.map((c) => c.id);
+    const kept = new Set(store.specialPick);
+    return SPECIAL_CHORDS.filter((c) => kept.has(c.id)).map((c) => c.id);
+  }
+
+  // The Customise button: a count badge appears while a custom shelf is on.
+  function renderSpecialCustomise() {
+    const btn = $("#specialCustomiseBtn");
+    const count = $("#specialCustomiseCount");
+    if (!btn) return;
+    const custom = Array.isArray(store.specialPick);
+    const n = custom ? store.specialPick.length : SPECIAL_CHORDS.length;
+    btn.classList.toggle("is-custom", custom);
+    if (count) count.textContent = String(n);
+    btn.setAttribute("aria-label", custom
+      ? `Customise your shelf. ${n} of ${SPECIAL_CHORDS.length} chords picked.`
+      : `Customise your shelf. All ${SPECIAL_CHORDS.length} chords picked.`);
+  }
+
   // Finger-by-finger steps for a special chord. Strings held by the same
   // finger become one step: a barre for the index, or a small squeeze for the
   // other fingers. Open strings are listed at the end.
@@ -928,6 +957,26 @@
   function specialFamilyTitle(family) {
     return family.label === family.badge ? family.label : `${family.label} · ${family.badge}`;
   }
+
+  // Pulling a book off the shelf: the book hooks at its base, tips forward
+  // toward the reader (perspective), lifts and settles in the pulled pose.
+  // Uses the same amounts as the CSS pulled pose so the hand-off is seamless.
+  function pullBookOut(book) {
+    const cs = getComputedStyle(book);
+    const y = parseFloat(cs.getPropertyValue("--pull-y")) || -20;
+    const rx = parseFloat(cs.getPropertyValue("--pull-rx")) || -17;
+    const rz = parseFloat(cs.getPropertyValue("--pull-rz")) || -2.4;
+    const sc = parseFloat(cs.getPropertyValue("--pull-sc")) || 1.04;
+    const pose = (ky, kx, kz, ks) => `perspective(720px) translateY(${(y * ky).toFixed(2)}px) rotateX(${(rx * kx).toFixed(2)}deg) rotateZ(${(rz * kz).toFixed(2)}deg) scale(${ks.toFixed(3)})`;
+    return book.animate([
+      { transform: pose(0, 0, 0, 1) },
+      { offset: 0.38, transform: pose(1.7, 1.7, 2, 1.09) },
+      { offset: 0.68, transform: pose(0.72, 0.6, 0.4, sc - 0.012) },
+      { transform: pose(1, 1, 1, sc) }
+    ], { duration: 620, easing: "cubic-bezier(0.22, 0.8, 0.3, 1)" });
+  }
+
+  let specialPullAnim = null;
 
   function specialSpotlightMarkup(chord) {
     const family = SPECIAL_FAMILIES.find((f) => f.id === chord.family) || SPECIAL_FAMILIES[0];
@@ -986,12 +1035,56 @@
       </button>`;
   }
 
+  function specialEmptyMarkup(hasAny, family, pickedCount) {
+    const label = family ? ` ${escapeHtml(family.badge)}` : "";
+    const art = `
+      <svg class="special-empty-art" viewBox="0 0 190 84" aria-hidden="true">
+        <rect x="10" y="62" width="170" height="10" rx="3" fill="#c99163"/>
+        <rect x="10" y="71" width="170" height="10" rx="4" fill="#8b5834"/>
+        <rect x="26" y="20" width="17" height="42" rx="3" fill="none" stroke="#d6c1ab" stroke-width="2" stroke-dasharray="4 4"/>
+        <rect x="51" y="28" width="17" height="34" rx="3" fill="none" stroke="#d6c1ab" stroke-width="2" stroke-dasharray="4 4"/>
+        <rect x="76" y="14" width="17" height="48" rx="3" fill="none" stroke="#d6c1ab" stroke-width="2" stroke-dasharray="4 4"/>
+        <rect x="101" y="26" width="17" height="36" rx="3" fill="none" stroke="#d6c1ab" stroke-width="2" stroke-dasharray="4 4"/>
+        <rect x="126" y="20" width="17" height="42" rx="3" fill="none" stroke="#d6c1ab" stroke-width="2" stroke-dasharray="4 4"/>
+        <circle cx="158" cy="34" r="3" fill="#e0d0bf"/><circle cx="42" cy="46" r="2.4" fill="#e0d0bf"/>
+      </svg>`;
+    const heading = hasAny ? `No${label} chords on your shelf` : "Your shelf is empty";
+    const copy = hasAny
+      ? `You have ${plural(pickedCount, "chord")} on your shelf, just none from this family. Pick a few here or jump back to everything you kept.`
+      : "There are no chords on your shelf right now. Open Customise to pick the ones you want, or bring all 108 back.";
+    const second = hasAny
+      ? `<button class="btn btn-ghost" type="button" data-special-show-all>Show my shelf</button>`
+      : `<button class="btn btn-ghost" type="button" data-special-reset-pick>Show all ${SPECIAL_CHORDS.length}</button>`;
+    return `
+      <div class="special-empty">
+        ${art}
+        <h3>${heading}</h3>
+        <p>${copy}</p>
+        <div class="special-empty-actions">
+          <button class="btn btn-primary" type="button" data-special-open-picker>Customise shelf</button>
+          ${second}
+        </div>
+      </div>`;
+  }
+
   function renderSpecialGrid() {
     const holder = $("#specialSections");
     const title = $("#specialShelfTitle");
     if (!holder) return;
+    renderSpecialCustomise();
+    const pickedIds = specialPickedIds();
+    const picked = new Set(pickedIds);
+    const custom = Array.isArray(store.specialPick);
     const families = specialFamily === "all" ? SPECIAL_FAMILIES : SPECIAL_FAMILIES.filter((f) => f.id === specialFamily);
-    if (title) title.textContent = specialFamily === "all" ? `All ${SPECIAL_CHORDS.length} chords` : `${families[0].badge} chords`;
+    const totals = {};
+    SPECIAL_FAMILIES.forEach((f) => { totals[f.id] = 0; });
+    pickedIds.forEach((id) => { totals[specialById[id].family] += 1; });
+    if (title) {
+      if (specialFamily === "all") title.textContent = custom ? `My shelf · ${plural(pickedIds.length, "chord")}` : `All ${SPECIAL_CHORDS.length} chords`;
+      else title.textContent = custom ? `${families[0].badge} · ${totals[families[0].id]} on my shelf` : `${families[0].badge} chords`;
+    }
+    const allCount = $("#specialFilters [data-special-family='all'] .filter-count");
+    if (allCount) allCount.textContent = String(pickedIds.length);
     const shelfView = specialView !== "cards";
     $$("#specialViewSwitch [data-special-view]").forEach((btn) => {
       const on = btn.dataset.specialView === specialView;
@@ -999,12 +1092,15 @@
       btn.setAttribute("aria-pressed", String(on));
     });
     holder.classList.toggle("is-shelf-view", shelfView);
-    holder.innerHTML = families.map((family) => {
-      const chords = SPECIAL_CHORDS.filter((c) => c.family === family.id);
+    const sections = families.map((family) => {
+      const chords = SPECIAL_CHORDS.filter((c) => c.family === family.id && picked.has(c.id));
+      if (!chords.length) return "";
       const items = chords.map((chord, i) => specialChordMarkup(chord, family, i)).join("");
       const heading = family.label === family.badge
         ? `<span class="special-family-chip is-${family.id}">${escapeHtml(family.label)}</span>`
         : `<span class="special-family-chip is-${family.id}">${escapeHtml(family.label)}</span>${escapeHtml(family.badge)}`;
+      const familyTotal = SPECIAL_CHORDS.filter((c) => c.family === family.id).length;
+      const countLabel = custom ? `${chords.length} of ${familyTotal} chords` : `${chords.length} chords`;
       const body = shelfView
         ? `<div class="book-shelf is-${family.id}">
             <div class="shelf-books" role="group" aria-label="${escapeHtml(family.badge)} chords on the shelf">${items}</div>
@@ -1015,11 +1111,21 @@
         <section class="special-section" aria-labelledby="specialFam-${family.id}">
           <div class="special-section-head">
             <h3 class="special-section-title" id="specialFam-${family.id}">${heading}</h3>
-            <p class="special-section-sub">${escapeHtml(family.blurb)} <span class="special-count">${chords.length} chords</span></p>
+            <p class="special-section-sub">${escapeHtml(family.blurb)} <span class="special-count">${countLabel}</span></p>
           </div>
           ${body}
         </section>`;
     }).join("");
+    if (sections) {
+      holder.innerHTML = sections;
+      return;
+    }
+    // Nothing to show for this filter: either the shelf is empty or this family
+    // has no chords on it yet.
+    const shown = families.reduce((sum, f) => sum + totals[f.id], 0);
+    if (shown === 0) {
+      holder.innerHTML = specialEmptyMarkup(pickedIds.length > 0, specialFamily === "all" ? null : families[0], pickedIds.length);
+    }
   }
 
   // Switch the Special tab between the bookshelf and the chord cards.
@@ -1030,6 +1136,154 @@
     store.specialView = next;
     saveStore();
     renderSpecialGrid();
+  }
+
+  /* ---- Customise shelf: pick which special chords stay on the page ----
+     Edits happen on a draft copy; Save shelf writes it to the store. */
+  let specialPickDraft = null;
+  let lastSpecialFocus = null;
+
+  function specialPickSummary() {
+    const n = specialPickDraft ? specialPickDraft.size : 0;
+    if (n === 0) return "No chords picked yet";
+    if (n === SPECIAL_CHORDS.length) return `All ${n} chords on your shelf`;
+    return `${plural(n, "chord")} on your shelf`;
+  }
+
+  function specialPickerFamilyMarkup(family) {
+    const chords = SPECIAL_CHORDS.filter((c) => c.family === family.id);
+    const chips = chords.map((chord) => {
+      const on = specialPickDraft.has(chord.id);
+      return `<button class="picker-chip is-${family.id}${on ? " is-on" : ""}" type="button" data-pick-chord="${escapeHtml(chord.id)}" aria-pressed="${on}">${escapeHtml(chord.id)}</button>`;
+    }).join("");
+    const allOn = chords.every((c) => specialPickDraft.has(c.id));
+    return `
+      <section class="picker-family" data-picker-family="${family.id}" aria-label="${escapeHtml(family.badge)} chords">
+        <div class="picker-family-head">
+          <span class="picker-family-name"><span class="special-family-chip is-${family.id}">${escapeHtml(family.label)}</span>${escapeHtml(family.badge)}</span>
+          <button class="picker-family-all" type="button" data-pick-family="${family.id}" aria-label="${allOn ? `Remove all ${escapeHtml(family.badge)} chords` : `Pick all ${escapeHtml(family.badge)} chords`}">${allOn ? "Clear" : "Pick all"}</button>
+        </div>
+        <div class="picker-grid">${chips}</div>
+      </section>`;
+  }
+
+  function specialPickerMarkup() {
+    const n = specialPickDraft.size;
+    const total = SPECIAL_CHORDS.length;
+    return `
+      <div class="result-card special-picker" role="dialog" aria-modal="true" aria-labelledby="specialPickerTitle">
+        <button class="result-close" type="button" data-pick-close aria-label="Close chord picker">×</button>
+        <div class="special-picker-head">
+          <p class="result-kicker">Special room · Your shelf</p>
+          <h2 class="result-title" id="specialPickerTitle">Pick your chords</h2>
+          <p class="special-picker-lede">Choose which chords sit on your bookshelf and Special page. Tap a chord to add or remove it. <strong id="specialPickCount">${n} of ${total} picked</strong></p>
+          <div class="special-picker-tools">
+            <button class="picker-tool" type="button" data-pick-all${n === total ? " disabled" : ""}>Pick all ${total}</button>
+            <button class="picker-tool" type="button" data-pick-none${n === 0 ? " disabled" : ""}>Clear all</button>
+          </div>
+        </div>
+        <div class="special-picker-list" id="specialPickerList">
+          ${SPECIAL_FAMILIES.map(specialPickerFamilyMarkup).join("")}
+        </div>
+        <div class="special-picker-foot">
+          <p class="special-picker-summary" id="specialPickSummary" aria-live="polite">${specialPickSummary()}</p>
+          <div class="special-picker-actions">
+            <button class="btn btn-ghost" type="button" data-pick-cancel>Cancel</button>
+            <button class="btn btn-primary" type="button" data-pick-save>${n === total ? "Save shelf" : `Save shelf (${n})`}</button>
+          </div>
+        </div>
+      </div>`;
+  }
+
+  // Refresh every control in the open picker after the draft changes.
+  function syncSpecialPicker() {
+    const dialog = $("#specialDialog");
+    if (!dialog || dialog.hidden || !specialPickDraft) return;
+    $$("[data-pick-chord]", dialog).forEach((chip) => {
+      const on = specialPickDraft.has(chip.dataset.pickChord);
+      chip.classList.toggle("is-on", on);
+      chip.setAttribute("aria-pressed", String(on));
+    });
+    SPECIAL_FAMILIES.forEach((family) => {
+      const chords = SPECIAL_CHORDS.filter((c) => c.family === family.id);
+      const allOn = chords.every((c) => specialPickDraft.has(c.id));
+      const btn = $('[data-pick-family="' + family.id + '"]', dialog);
+      if (!btn) return;
+      btn.textContent = allOn ? "Clear" : "Pick all";
+      btn.setAttribute("aria-label", allOn ? `Remove all ${family.badge} chords` : `Pick all ${family.badge} chords`);
+    });
+    const n = specialPickDraft.size;
+    const total = SPECIAL_CHORDS.length;
+    const count = $("#specialPickCount", dialog);
+    if (count) count.textContent = `${n} of ${total} picked`;
+    const summary = $("#specialPickSummary", dialog);
+    if (summary) summary.textContent = specialPickSummary();
+    const all = $("[data-pick-all]", dialog);
+    if (all) all.disabled = n === total;
+    const none = $("[data-pick-none]", dialog);
+    if (none) none.disabled = n === 0;
+    const save = $("[data-pick-save]", dialog);
+    if (save) save.textContent = n === total ? "Save shelf" : `Save shelf (${n})`;
+  }
+
+  function focusQuietly(el) {
+    if (!el || typeof el.focus !== "function") return;
+    try { el.focus({ preventScroll: true }); } catch (err) { el.focus(); }
+  }
+
+  function openSpecialPicker() {
+    const dialog = $("#specialDialog");
+    if (!dialog || !dialog.hidden) return;
+    specialPickDraft = new Set(specialPickedIds());
+    lastSpecialFocus = document.activeElement && document.activeElement !== document.body ? document.activeElement : null;
+    dialog.innerHTML = specialPickerMarkup();
+    dialog.hidden = false;
+    const first = $(".picker-chip.is-on", dialog) || $(".picker-chip", dialog) || $("[data-pick-close]", dialog);
+    focusQuietly(first);
+  }
+
+  function closeSpecialPicker() {
+    const dialog = $("#specialDialog");
+    if (!dialog || dialog.hidden) return;
+    dialog.hidden = true;
+    dialog.innerHTML = "";
+    specialPickDraft = null;
+    const back = lastSpecialFocus && document.contains(lastSpecialFocus) ? lastSpecialFocus : $("#specialCustomiseBtn");
+    lastSpecialFocus = null;
+    focusQuietly(back);
+  }
+
+  // Save the draft as the shelf: fewer than 108 chords becomes a custom set,
+  // all 108 clears the custom set so the full shelf is back.
+  function applySpecialPick() {
+    const dialog = $("#specialDialog");
+    if (!specialPickDraft || !dialog || dialog.hidden) return;
+    const n = specialPickDraft.size;
+    store.specialPick = n === SPECIAL_CHORDS.length ? null : SPECIAL_CHORDS.filter((c) => specialPickDraft.has(c.id)).map((c) => c.id);
+    saveStore();
+    const saved = specialPickedIds();
+    if (saved.length && !saved.includes(selectedSpecial)) {
+      selectedSpecial = saved[0];
+      renderSpecialSpotlight(false);
+    }
+    closeSpecialPicker();
+    renderSpecialGrid();
+    focusQuietly($("#specialCustomiseBtn"));
+    toast(store.specialPick
+      ? `${plural(n, "chord")} on your shelf. The Special page now shows only those.`
+      : n === 0
+        ? "Shelf cleared. Customise picks the chords you want."
+        : `All ${SPECIAL_CHORDS.length} chords are back on your shelf.`);
+  }
+
+  // Empty-state shortcut: put all 108 chords back on the shelf.
+  function resetSpecialPick() {
+    if (!Array.isArray(store.specialPick)) return;
+    store.specialPick = null;
+    saveStore();
+    if (specialFamily !== "all") setSpecialFamily("all");
+    else renderSpecialGrid();
+    toast(`All ${SPECIAL_CHORDS.length} chords are back on your shelf.`);
   }
 
   function setSpecialFamily(id) {
@@ -1048,11 +1302,17 @@
     const chord = specialById[id];
     if (!chord) return;
     selectedSpecial = id;
+    let pulledBook = null;
     $$("#specialSections [data-special-chord]").forEach((card) => {
       const on = card.dataset.specialChord === id;
       card.classList.toggle("is-selected", on);
       card.setAttribute("aria-pressed", String(on));
+      if (on && card.classList.contains("book")) pulledBook = card;
     });
+    // Restart the pull from rest on every tap, so the book visibly comes out
+    // of the shelf even when it was already the open one.
+    if (specialPullAnim) { specialPullAnim.cancel(); specialPullAnim = null; }
+    if (pulledBook && typeof pulledBook.animate === "function" && !reduceMotion) specialPullAnim = pullBookOut(pulledBook);
     renderSpecialSpotlight(true);
     if (options.play) {
       audio.unlock();
@@ -4052,9 +4312,50 @@
       setSpecialView(btn.dataset.specialView);
     });
     $("#specialSections").addEventListener("click", (event) => {
+      if (event.target.closest("[data-special-open-picker]")) { openSpecialPicker(); return; }
+      if (event.target.closest("[data-special-reset-pick]")) { resetSpecialPick(); return; }
+      if (event.target.closest("[data-special-show-all]")) { setSpecialFamily("all"); return; }
       const card = event.target.closest("[data-special-chord]");
       if (!card) return;
       selectSpecialChord(card.dataset.specialChord, { play: true, reveal: window.matchMedia("(max-width: 1060px)").matches });
+    });
+
+    // customise shelf: pick which special chords stay on the page
+    $("#specialCustomiseBtn").addEventListener("click", openSpecialPicker);
+    $("#specialDialog").addEventListener("click", (event) => {
+      const dialog = $("#specialDialog");
+      if (event.target === dialog || event.target.closest("[data-pick-close]") || event.target.closest("[data-pick-cancel]")) { closeSpecialPicker(); return; }
+      if (!specialPickDraft) return;
+      const chip = event.target.closest("[data-pick-chord]");
+      if (chip) {
+        const id = chip.dataset.pickChord;
+        if (specialPickDraft.has(id)) specialPickDraft.delete(id); else specialPickDraft.add(id);
+        syncSpecialPicker();
+        focusQuietly(chip);
+        return;
+      }
+      const famBtn = event.target.closest("[data-pick-family]");
+      if (famBtn) {
+        const ids = SPECIAL_CHORDS.filter((c) => c.family === famBtn.dataset.pickFamily).map((c) => c.id);
+        const allOn = ids.every((id) => specialPickDraft.has(id));
+        ids.forEach((id) => { if (allOn) specialPickDraft.delete(id); else specialPickDraft.add(id); });
+        syncSpecialPicker();
+        focusQuietly(famBtn);
+        return;
+      }
+      if (event.target.closest("[data-pick-all]")) {
+        specialPickDraft = new Set(SPECIAL_CHORDS.map((c) => c.id));
+        syncSpecialPicker();
+        focusQuietly($("[data-pick-save]", dialog));
+        return;
+      }
+      if (event.target.closest("[data-pick-none]")) {
+        specialPickDraft = new Set();
+        syncSpecialPicker();
+        focusQuietly($("[data-pick-all]", dialog));
+        return;
+      }
+      if (event.target.closest("[data-pick-save]")) applySpecialPick();
     });
     $("#specialSpotlight").addEventListener("click", (event) => {
       const btn = event.target.closest("[data-special-hear]");
@@ -4387,6 +4688,8 @@
         else startStrumPractice();
       }
       if (event.key === "Escape") {
+        const specialDialog = $("#specialDialog");
+        if (specialDialog && !specialDialog.hidden) { closeSpecialPicker(); return; }
         const advancedDialog = $("#advancedDialog");
         if (advancedDialog && !advancedDialog.hidden) { closeAdvancedDialog(); return; }
         const questDialog = $("#questDialog");
