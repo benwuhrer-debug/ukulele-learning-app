@@ -37,6 +37,7 @@
     <button class="tab" role="tab" aria-selected="false" data-go="strum">Strum</button>
     <button class="tab" role="tab" aria-selected="false" data-go="tune">Tune</button>
     <button class="tab" role="tab" aria-selected="false" data-go="special">Special</button>
+    <button class="tab" role="tab" aria-selected="false" data-go="ukulele">Ukulele</button>
   </nav>
 
   <div class="topbar-side">
@@ -110,6 +111,10 @@
             <span class="main-inside-num" aria-hidden="true">108</span>
             <span class="main-inside-text"><strong>Special chords</strong>Nine chord families in every key, from major to 9th, on their own shelf.</span>
           </li>
+          <li>
+            <span class="main-inside-num" aria-hidden="true">4</span>
+            <span class="main-inside-text"><strong>Strings to strum</strong>A playable ukulele: glide your mouse across the strings, or switch to Mobile and use your finger.</span>
+          </li>
         </ul>
         <p class="main-inside-foot">No account, no downloads. Your progress stays in this browser.</p>
       </aside>
@@ -119,7 +124,7 @@
       <article class="main-about-card card">
         <p class="main-label">What this ukulele centre is</p>
         <h2>A small, welcoming home for four strings</h2>
-        <p>The Ukulele Center for Boob is a friendly, go-at-your-own-pace place to learn ukulele right in your browser. Everything lives in one page: chord diagrams you can tap and hear, a practice room with belts and daily quests, songs to strum, a strumming studio and a tuner.</p>
+        <p>The Ukulele Center for Boob is a friendly, go-at-your-own-pace place to learn ukulele right in your browser. Everything lives in one page: chord diagrams you can tap and hear, a practice room with belts and daily quests, songs to strum, a strumming studio, a tuner and a playable ukulele.</p>
         <p>It is made for short, happy sessions. Learn a chord, try it in a level, earn a belt, then play a song that uses it.</p>
       </article>
 
@@ -133,7 +138,7 @@
     <section class="main-learn" aria-labelledby="mainLearnTitle">
       <div class="main-section-head">
         <p class="eyebrow">What it teaches you</p>
-        <h2 class="section-title" id="mainLearnTitle">Six rooms, one goal: feeling at home with a ukulele</h2>
+        <h2 class="section-title" id="mainLearnTitle">Seven rooms, one goal: feeling at home with a ukulele</h2>
       </div>
       <div class="main-learn-grid">
         <a class="main-learn-card card" href="#learn" data-go="learn">
@@ -171,6 +176,12 @@
           <h3>108 extra chords for every key</h3>
           <p>Major, 7, m, m7, dim, aug, 6, maj7 and 9 in all twelve keys, each with a fingering diagram, finger-by-finger steps and a button to hear it ring.</p>
           <span class="main-learn-go">Open Special <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h11m0 0-4.3-4.3M15 10l-4.3 4.3" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+        </a>
+        <a class="main-learn-card main-learn-wide card" href="#ukulele" data-go="ukulele">
+          <span class="main-learn-kicker">Ukulele</span>
+          <h3>Strum it with your mouse, or with your finger</h3>
+          <p>Glide the mouse up and down across the strings to strum each one. Switch to Mobile to swipe the strings like a real strum and press a fret on the fretboard to play the chord.</p>
+          <span class="main-learn-go">Open Ukulele <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h11m0 0-4.3-4.3M15 10l-4.3 4.3" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
         </a>
       </div>
     </section>
@@ -660,6 +671,189 @@
           </div>
         </div>
         <div id="specialSections"><!-- filled by JS --></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========== UKULELE ========== -->
+  <section class="view" id="view-ukulele" role="tabpanel" aria-label="Ukulele">
+    <div class="page-head">
+      <div>
+        <p class="eyebrow">Four strings, all yours</p>
+        <h1>Strum the <span class="accent">Ukulele</span></h1>
+        <p class="lede">A playable ukulele, right here. On a computer, glide your mouse up and down across the strings to strum, and click a fret on the neck to finger a chord. Flip to Mobile to swipe the strings with your finger and press the fretboard to play the chord.</p>
+      </div>
+    </div>
+
+    <div class="uke-stage card" id="ukeStage">
+      <div class="uke-toolbar">
+        <div class="uke-mode" id="ukeModeSwitch" role="group" aria-label="How to play the ukulele">
+          <button class="uke-mode-btn is-active" type="button" data-uke-mode="desktop" aria-pressed="true">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.4" y="3.6" width="15.2" height="10.2" rx="2" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M7.4 16.6h5.2M10 13.8v2.8" stroke="currentColor" stroke-width="1.7" fill="none" stroke-linecap="round"/></svg>
+            Computer
+          </button>
+          <button class="uke-mode-btn" type="button" data-uke-mode="mobile" aria-pressed="false">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="5.6" y="2.2" width="8.8" height="15.6" rx="2.2" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M8.7 15.2h2.6" stroke="currentColor" stroke-width="1.7" fill="none" stroke-linecap="round"/></svg>
+            Mobile
+          </button>
+        </div>
+        <p class="uke-hint" id="ukeHint">Move your mouse up and down across the strings to strum. Click a fret on the neck to play a chord.</p>
+        <button class="uke-wake" id="ukeWake" type="button" hidden>Tap to turn sound on</button>
+      </div>
+
+      <div class="uke-play">
+        <div class="uke-strum-label" id="ukeStrumLabel" hidden><span>Strum body</span><small>Swipe your finger up or down across the strings</small></div>
+
+        <div class="uke-instrument" id="ukeInstrument">
+          <svg id="ukeSvg" viewBox="0 0 1000 480" role="img" aria-label="A ukulele lying on its side, with four strings running from the tuning pegs across the fretboard and sound hole to the bridge.">
+            <defs>
+              <linearGradient id="ukeBodyWood" x1="0" y1="0" x2="0.85" y2="1">
+                <stop offset="0" stop-color="#f7dba9"/>
+                <stop offset="0.45" stop-color="#e9ba7a"/>
+                <stop offset="1" stop-color="#c6884f"/>
+              </linearGradient>
+              <linearGradient id="ukeNeckWood" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" stop-color="#dba56d"/>
+                <stop offset="0.5" stop-color="#bb7f4c"/>
+                <stop offset="1" stop-color="#94603a"/>
+              </linearGradient>
+              <linearGradient id="ukeHeadWood" x1="0" y1="0" x2="0.8" y2="1">
+                <stop offset="0" stop-color="#d79c5e"/>
+                <stop offset="1" stop-color="#a2673b"/>
+              </linearGradient>
+              <linearGradient id="ukeBoardWood" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" stop-color="#5d3829"/>
+                <stop offset="0.5" stop-color="#44261d"/>
+                <stop offset="1" stop-color="#603b2c"/>
+              </linearGradient>
+              <linearGradient id="ukeBridgeWood" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" stop-color="#7c4a31"/>
+                <stop offset="1" stop-color="#4d2b1d"/>
+              </linearGradient>
+              <radialGradient id="ukeHoleShade" cx="0.42" cy="0.4" r="0.75">
+                <stop offset="0" stop-color="#150a07"/>
+                <stop offset="0.72" stop-color="#2a1711"/>
+                <stop offset="1" stop-color="#4a2a1c"/>
+              </radialGradient>
+              <radialGradient id="ukeBodyShine" cx="0.32" cy="0.25" r="0.7">
+                <stop offset="0" stop-color="#ffffff" stop-opacity="0.4"/>
+                <stop offset="0.55" stop-color="#ffffff" stop-opacity="0.07"/>
+                <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+              </radialGradient>
+              <clipPath id="ukeBodyClip">
+                <path d="M 560 172 C 574 148 598 134 628 134 C 664 134 688 164 704 186 C 714 198 732 202 746 190 C 768 170 790 120 828 98 C 862 78 908 72 940 92 C 970 112 982 170 982 240 C 982 310 970 368 940 388 C 908 408 862 402 828 382 C 790 360 768 310 746 290 C 732 278 714 282 704 294 C 688 316 664 346 628 346 C 598 346 574 332 560 308 Z"/>
+              </clipPath>
+            </defs>
+
+            <!-- soft shadow under the instrument -->
+            <ellipse cx="520" cy="446" rx="440" ry="14" fill="rgba(70, 37, 63, 0.12)"/>
+
+            <!-- tuning pegs behind the headstock -->
+            <g class="uke-pegs" aria-hidden="true">
+              <line x1="72" y1="158" x2="72" y2="180" stroke="#c59a66" stroke-width="6" stroke-linecap="round"/>
+              <line x1="104" y1="154" x2="104" y2="176" stroke="#c59a66" stroke-width="6" stroke-linecap="round"/>
+              <line x1="72" y1="322" x2="72" y2="300" stroke="#c59a66" stroke-width="6" stroke-linecap="round"/>
+              <line x1="104" y1="326" x2="104" y2="304" stroke="#c59a66" stroke-width="6" stroke-linecap="round"/>
+              <circle cx="72" cy="148" r="11.5" fill="#f7ead2" stroke="#b3824f" stroke-width="2"/>
+              <circle cx="104" cy="144" r="11.5" fill="#f7ead2" stroke="#b3824f" stroke-width="2"/>
+              <circle cx="72" cy="332" r="11.5" fill="#f7ead2" stroke="#b3824f" stroke-width="2"/>
+              <circle cx="104" cy="336" r="11.5" fill="#f7ead2" stroke="#b3824f" stroke-width="2"/>
+              <circle cx="72" cy="148" r="3.6" fill="#c59a66"/>
+              <circle cx="104" cy="144" r="3.6" fill="#c59a66"/>
+              <circle cx="72" cy="332" r="3.6" fill="#c59a66"/>
+              <circle cx="104" cy="336" r="3.6" fill="#c59a66"/>
+            </g>
+
+            <!-- headstock -->
+            <path d="M 160 186 L 126 180 C 110 176 102 162 86 162 C 66 162 50 184 50 240 C 50 296 66 318 86 318 C 102 318 110 304 126 300 L 160 294 Z" fill="url(#ukeHeadWood)" stroke="#8d5835" stroke-width="2.6" stroke-linejoin="round"/>
+            <rect x="62" y="222" width="58" height="36" rx="17" fill="#3f2218" opacity="0.32"/>
+
+            <!-- neck and body -->
+            <path class="uke-neck-zone" d="M 150 188 L 562 184 L 562 296 L 150 292 Z" fill="url(#ukeNeckWood)" stroke="#8b5634" stroke-width="2"/>
+            <path d="M 560 172 C 574 148 598 134 628 134 C 664 134 688 164 704 186 C 714 198 732 202 746 190 C 768 170 790 120 828 98 C 862 78 908 72 940 92 C 970 112 982 170 982 240 C 982 310 970 368 940 388 C 908 408 862 402 828 382 C 790 360 768 310 746 290 C 732 278 714 282 704 294 C 688 316 664 346 628 346 C 598 346 574 332 560 308 Z" fill="url(#ukeBodyWood)" stroke="#8a5533" stroke-width="3" stroke-linejoin="round"/>
+            <g clip-path="url(#ukeBodyClip)" aria-hidden="true">
+              <ellipse cx="872" cy="156" rx="170" ry="130" fill="url(#ukeBodyShine)"/>
+              <ellipse cx="640" cy="196" rx="70" ry="42" fill="url(#ukeBodyShine)" opacity="0.7"/>
+            </g>
+
+            <!-- sound hole with a double rosette -->
+            <circle cx="768" cy="240" r="58" fill="none" stroke="#b27645" stroke-width="2.5" opacity="0.75"/>
+            <circle cx="768" cy="240" r="51" fill="none" stroke="#fff1d6" stroke-width="2" opacity="0.55"/>
+            <circle cx="768" cy="240" r="44" fill="url(#ukeHoleShade)"/>
+            <circle cx="768" cy="240" r="44" fill="none" stroke="#7c4b2c" stroke-width="3"/>
+
+            <!-- bridge -->
+            <rect x="876" y="186" width="30" height="108" rx="10" fill="url(#ukeBridgeWood)" stroke="#3f2218" stroke-width="2"/>
+            <rect x="880.5" y="183" width="6.5" height="114" rx="3.2" fill="#f5e6cc"/>
+
+            <!-- fretboard, markers and frets -->
+            <rect class="uke-neck-zone" x="160" y="185" width="402" height="110" rx="6" fill="url(#ukeBoardWood)"/>
+            <g class="uke-neck-zone" fill="#fff3dd" opacity="0.55" aria-hidden="true">
+              <circle cx="322" cy="210" r="3.4"/><circle cx="322" cy="270" r="3.4"/>
+              <circle cx="422.5" cy="210" r="3.4"/><circle cx="422.5" cy="270" r="3.4"/>
+              <circle cx="503" cy="210" r="3.4"/><circle cx="503" cy="270" r="3.4"/>
+            </g>
+            <g class="uke-neck-zone" stroke="#eae1d5" stroke-width="2.4" opacity="0.88" aria-hidden="true">
+              <line x1="232" y1="186" x2="232" y2="294"/>
+              <line x1="294" y1="186" x2="294" y2="294"/>
+              <line x1="350" y1="186" x2="350" y2="294"/>
+              <line x1="400" y1="186" x2="400" y2="294"/>
+              <line x1="445" y1="186" x2="445" y2="294"/>
+              <line x1="485" y1="186" x2="485" y2="294"/>
+              <line x1="521" y1="186" x2="521" y2="294"/>
+            </g>
+            <rect class="uke-neck-zone" x="156" y="183" width="9" height="114" rx="4" fill="#f6e8cf" stroke="#c79f6c" stroke-width="1.5"/>
+
+            <!-- strings: G, C, E and A from top to bottom -->
+            <g class="uke-strings" aria-hidden="true">
+              <g class="uke-string" data-uke-string="0">
+                <line x1="92" y1="196.4" x2="882" y2="196.4" stroke="rgba(40, 20, 10, 0.5)" stroke-width="4.4" stroke-linecap="round"/>
+                <line class="uke-string-main" x1="92" y1="195" x2="882" y2="195" stroke="#fff6e3" stroke-width="2.7" stroke-linecap="round"/>
+              </g>
+              <g class="uke-string" data-uke-string="1">
+                <line x1="92" y1="226.4" x2="882" y2="226.4" stroke="rgba(40, 20, 10, 0.5)" stroke-width="4.4" stroke-linecap="round"/>
+                <line class="uke-string-main" x1="92" y1="225" x2="882" y2="225" stroke="#fff6e3" stroke-width="2.7" stroke-linecap="round"/>
+              </g>
+              <g class="uke-string" data-uke-string="2">
+                <line x1="92" y1="256.4" x2="882" y2="256.4" stroke="rgba(40, 20, 10, 0.5)" stroke-width="4.4" stroke-linecap="round"/>
+                <line class="uke-string-main" x1="92" y1="255" x2="882" y2="255" stroke="#fff6e3" stroke-width="2.7" stroke-linecap="round"/>
+              </g>
+              <g class="uke-string" data-uke-string="3">
+                <line x1="92" y1="286.4" x2="882" y2="286.4" stroke="rgba(40, 20, 10, 0.5)" stroke-width="4.4" stroke-linecap="round"/>
+                <line class="uke-string-main" x1="92" y1="285" x2="882" y2="285" stroke="#fff6e3" stroke-width="2.7" stroke-linecap="round"/>
+              </g>
+            </g>
+
+            <!-- string name badges on the body -->
+            <g class="uke-string-tags" aria-hidden="true">
+              <circle cx="940" cy="195" r="12.5" fill="#fff8ef" opacity="0.94" stroke="rgba(70, 37, 63, 0.16)"/><text class="uke-tag-text" x="940" y="200.2" text-anchor="middle">G</text>
+              <circle cx="940" cy="225" r="12.5" fill="#fff8ef" opacity="0.94" stroke="rgba(70, 37, 63, 0.16)"/><text class="uke-tag-text" x="940" y="230.2" text-anchor="middle">C</text>
+              <circle cx="940" cy="255" r="12.5" fill="#fff8ef" opacity="0.94" stroke="rgba(70, 37, 63, 0.16)"/><text class="uke-tag-text" x="940" y="260.2" text-anchor="middle">E</text>
+              <circle cx="940" cy="285" r="12.5" fill="#fff8ef" opacity="0.94" stroke="rgba(70, 37, 63, 0.16)"/><text class="uke-tag-text" x="940" y="290.2" text-anchor="middle">A</text>
+            </g>
+
+            <!-- finger dots, drawn by the script -->
+            <g id="ukeDots" aria-hidden="true"></g>
+
+            <!-- the pick that follows the mouse on a computer -->
+            <circle id="ukePick" class="uke-pick" cx="0" cy="0" r="11" opacity="0"/>
+          </svg>
+        </div>
+
+        <div class="uke-mobile" id="ukeMobileOnly" hidden>
+          <div class="uke-fret-head"><span>Fretboard</span><small>Press a dot to finger that string, and the chord plays</small></div>
+          <div class="uke-fretgrid" id="ukeFretGrid" role="group" aria-label="Fretboard: press a fret to play a chord"></div>
+        </div>
+      </div>
+
+      <div class="uke-readout" id="ukeReadout" aria-live="polite">
+        <div class="uke-now">
+          <span class="uke-now-kicker" id="ukeNowKicker">Nothing pressed yet</span>
+          <span class="uke-now-name" id="ukeChordName">Open strings</span>
+          <span class="uke-now-sub" id="ukeChordSub">G, C, E and A ringing free</span>
+        </div>
+        <div class="uke-notes" id="ukeNotes" aria-label="Note on each string"></div>
+        <button class="btn btn-ghost uke-open-btn" id="ukeOpenBtn" type="button" title="Let go of every string and strum them open">Open strings</button>
       </div>
     </div>
   </section>

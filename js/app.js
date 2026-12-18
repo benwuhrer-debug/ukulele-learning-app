@@ -21,6 +21,7 @@
   const $ = (sel, root) => (root || document).querySelector(sel);
   const $$ = (sel, root) => Array.from((root || document).querySelectorAll(sel));
   const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const prefersTouch = typeof window.matchMedia === "function" && window.matchMedia("(hover: none) and (pointer: coarse)").matches;
 
   /* ------------------------------------------------------------------ store */
 
@@ -101,6 +102,7 @@
     focusBelt: null,        // belt picked in Advanced access or Easy mode (0..19), or null for the first unearned one
     specialView: "shelf",   // Special tab display: "shelf" (books on shelves) or "cards" (chord cards)
     specialPick: null,      // Special chords picked for the shelf: null = all 108, or an array of chord ids
+    ukeMode: "desktop",     // Ukulele room controls: "desktop" (mouse) or "mobile" (swipe and tap the fretboard)
     tier: 0,                // current belt run: 0 normal, 1 Very Hard, 2 Master Hard
     ukePoints: 0,           // UKE Points: 0 at the start, 1 after the normal Black belt, 15 after the Very Hard Black belt
     pathComplete: false,    // true once the Master Hard Black belt is finished
@@ -291,6 +293,7 @@
         focusBelt: Number.isInteger(parsed.focusBelt) && parsed.focusBelt >= 0 && parsed.focusBelt < BELTS.length ? parsed.focusBelt : null,
         specialView: parsed.specialView === "cards" ? "cards" : "shelf",
         specialPick: specialPick,
+        ukeMode: parsed.ukeMode === "mobile" || parsed.ukeMode === "desktop" ? parsed.ukeMode : (prefersTouch ? "mobile" : "desktop"),
         tier: tier,
         ukePoints: ukePoints,
         pathComplete: pathComplete,
@@ -1325,9 +1328,371 @@
     }
   }
 
+  /* ------------------------------------------------------------------ UKULELE view */
+  // A playable ukulele lying on its side: the G, C, E and A strings run left
+  // to right, top to bottom. On a computer the mouse strums by crossing
+  // strings up or down and clicking a fret fingers it. On Mobile a finger
+  // swipes across the strings and the fretboard grid fingers a string, with
+  // the whole chord sounding straight away.
+
+  const UKE_SY = [195, 225, 255, 285];                         // string lines in the drawing (viewBox units)
+  const UKE_FRET_X = [164, 232, 294, 350, 400, 445, 485, 521]; // left edges of frets 1..7, then the right edge of fret 7
+  const UKE_LAST_FRET = 7;
+  const UKE_STRING_LETTERS = ["G", "C", "E", "A"];
+  const UKE_VIEW_DESKTOP = "0 84 1000 390";
+  const UKE_VIEW_MOBILE = "560 56 432 366";
+
+  let ukeMode = store.ukeMode === "mobile" ? "mobile" : "desktop";
+  let ukeFrets = [0, 0, 0, 0];
+  let ukeChordIndex = null;
+  let ukeSwipe = null;
+  let ukeLastY = null;
+  const ukePulseTimers = [0, 0, 0, 0];
+
+  function ukeStringNote(stringIndex, fret) {
+    const base = NOTE_SCALE.indexOf(OPEN_NOTES[stringIndex]);
+    return NOTE_SCALE[(base + fret) % 12];
+  }
+
+  // Every named shape the app knows (the 22 chords first, then the 108 special
+  // chords) that the seven-fret board can make.
+  function ukeShapeIndex() {
+    if (ukeChordIndex) return ukeChordIndex;
+    ukeChordIndex = new Map();
+    const add = (chord, detail) => {
+      if (!chord || !Array.isArray(chord.frets) || chord.frets.length !== 4) return;
+      if (chord.frets.some((f) => !Number.isInteger(f) || f < 0 || f > UKE_LAST_FRET)) return;
+      const key = chord.frets.join("-");
+      if (!ukeChordIndex.has(key)) ukeChordIndex.set(key, { name: chord.id, detail: detail });
+    };
+    CHORDS.forEach((chord) => add(chord, `${chord.id} ${qualityLabel[chord.quality] || ""}`.trim()));
+    SPECIAL_CHORDS.forEach((chord) => add(chord, `${chord.rootName} ${chord.familyLong}`));
+    return ukeChordIndex;
+  }
+
+  function ukeCurrentShape() {
+    const isOpen = ukeFrets.every((f) => f === 0);
+    const match = isOpen ? null : ukeShapeIndex().get(ukeFrets.join("-")) || null;
+    return { isOpen, match };
+  }
+
+  function updateUkeReadout() {
+    const shape = ukeCurrentShape();
+    const isOpen = shape.isOpen;
+    const match = shape.match;
+    const kicker = $("#ukeNowKicker");
+    const name = $("#ukeChordName");
+    const sub = $("#ukeChordSub");
+    const readout = $("#ukeReadout");
+    if (kicker) kicker.textContent = isOpen ? "Nothing pressed yet" : match ? "Chord recognised" : "Custom fingering";
+    if (name) name.textContent = isOpen ? "Open strings" : match ? match.name : "Your own shape";
+    if (sub) sub.textContent = isOpen ? "G, C, E and A ringing free" : match ? match.detail : "No chord name for these fingers, but it still plays";
+    if (readout) {
+      readout.classList.toggle("is-open", isOpen);
+      readout.classList.toggle("is-chord", !isOpen && !!match);
+    }
+    const notes = $("#ukeNotes");
+    if (notes) {
+      notes.innerHTML = ukeFrets.map((fret, i) => {
+        const note = ukeStringNote(i, fret);
+        return `<span class="uke-note" title="${UKE_STRING_LETTERS[i]} string: ${note}" aria-label="${UKE_STRING_LETTERS[i]} string: ${note}"><em>${UKE_STRING_LETTERS[i]}</em>${note}</span>`;
+      }).join("");
+    }
+    const dots = $("#ukeDots");
+    if (dots) {
+      dots.innerHTML = ukeFrets.map((fret, i) => {
+        if (!fret) return "";
+        const x = (UKE_FRET_X[fret - 1] + UKE_FRET_X[fret]) / 2;
+        const y = UKE_SY[i];
+        return `<g class="uke-dot"><circle cx="${x.toFixed(1)}" cy="${y}" r="13.5"/><circle class="uke-dot-shine" cx="${(x - 4.2).toFixed(1)}" cy="${y - 4.4}" r="3.4"/></g>`;
+      }).join("");
+    }
+    syncUkeFretboard();
+  }
+
+  // The touch fretboard shown under the zoomed body on Mobile.
+  function renderUkeFretboard() {
+    const grid = $("#ukeFretGrid");
+    if (!grid || grid.childElementCount) return;
+    let html = `<div class="uke-fret-corner" aria-hidden="true"></div><div class="uke-fret-colhead is-open" aria-hidden="true">Open</div>`;
+    for (let f = 1; f <= UKE_LAST_FRET; f++) html += `<div class="uke-fret-colhead" aria-hidden="true">${f}</div>`;
+    for (let s = 0; s < 4; s++) {
+      const letter = UKE_STRING_LETTERS[s];
+      html += `<span class="uke-fret-string" aria-hidden="true">${letter}</span>`;
+      html += `<button class="uke-cell is-open" type="button" data-uke-s="${s}" data-uke-f="0" aria-pressed="true" aria-label="${letter} string open: play the chord"><span class="sr-only">Open</span></button>`;
+      for (let f = 1; f <= UKE_LAST_FRET; f++) {
+        html += `<button class="uke-cell" type="button" data-uke-s="${s}" data-uke-f="${f}" aria-pressed="false" aria-label="${letter} string, fret ${f}: play the chord"><span class="sr-only">Fret ${f}</span></button>`;
+      }
+    }
+    grid.innerHTML = html;
+  }
+
+  function syncUkeFretboard() {
+    $$("#ukeFretGrid .uke-cell").forEach((cell) => {
+      const on = ukeFrets[Number(cell.dataset.ukeS)] === Number(cell.dataset.ukeF);
+      cell.classList.toggle("is-on", on);
+      cell.setAttribute("aria-pressed", String(on));
+    });
+  }
+
+  // Wobble a string when it is plucked. delay lets a strum ripple across the four strings.
+  function ukePulseString(stringIndex, delay) {
+    const g = $(`.uke-string[data-uke-string="${stringIndex}"]`);
+    if (!g) return;
+    g.classList.remove("is-plucked");
+    g.style.animationDelay = `${delay || 0}ms`;
+    void g.getBoundingClientRect();
+    g.classList.add("is-plucked");
+    clearTimeout(ukePulseTimers[stringIndex]);
+    ukePulseTimers[stringIndex] = setTimeout(() => {
+      g.classList.remove("is-plucked");
+      g.style.animationDelay = "";
+    }, 560 + (delay || 0));
+  }
+
+  // One string sounds on its own (a mouse crossing it, or a finger tap).
+  function ukePluckString(stringIndex, opts) {
+    const options = opts || {};
+    const now = audio.now ? audio.now() : 0;
+    const when = options.when === undefined ? now + 0.01 : options.when;
+    const delay = Math.max(0, Math.min(120, Math.round((when - now) * 1000)));
+    ukePulseString(stringIndex, delay);
+    audio.ukePluck(stringIndex, ukeFrets[stringIndex], when);
+  }
+
+  // All four strings strum together in the current fingering.
+  function ukePlayChord(up) {
+    audio.unlock();
+    const now = audio.now ? audio.now() : 0;
+    audio.ukeStrum(ukeFrets.slice(), now + 0.012, { up: !!up });
+    for (let k = 0; k < 4; k++) {
+      const i = up ? 3 - k : k;
+      ukePulseString(i, k * 28);
+    }
+  }
+
+  function ukeSetFret(stringIndex, fret, opts) {
+    const options = opts || {};
+    const s = Math.max(0, Math.min(3, Number(stringIndex) || 0));
+    const f = Math.max(0, Math.min(UKE_LAST_FRET, Number(fret) || 0));
+    ukeFrets[s] = f;
+    updateUkeReadout();
+    if (options.play !== false) {
+      audio.unlock();
+      ukePlayChord(false);
+    }
+  }
+
+  // Map a pointer event into the drawing's own coordinates (works for both viewBoxes).
+  function ukePoint(event) {
+    const svg = $("#ukeSvg");
+    if (!svg) return { x: 0, y: 0 };
+    const r = svg.getBoundingClientRect();
+    const vb = svg.viewBox.baseVal;
+    if (!r.width || !r.height) return { x: 0, y: 0 };
+    return {
+      x: vb.x + ((event.clientX - r.left) / r.width) * vb.width,
+      y: vb.y + ((event.clientY - r.top) / r.height) * vb.height
+    };
+  }
+
+  function ukeStringAtY(y) {
+    let best = -1;
+    let bestDist = 14.5;
+    for (let i = 0; i < UKE_SY.length; i++) {
+      const d = Math.abs(y - UKE_SY[i]);
+      if (d < bestDist) { bestDist = d; best = i; }
+    }
+    return best;
+  }
+
+  // On the neck: which string and fret (0 = the open string at the nut) sits under a point?
+  function ukeFretAt(x, y) {
+    if (y < 178 || y > 302) return null;
+    const s = ukeStringAtY(y);
+    if (s < 0) return null;
+    if (x >= 138 && x < UKE_FRET_X[0]) return { string: s, fret: 0 };
+    for (let f = 1; f <= UKE_LAST_FRET; f++) {
+      if (x >= UKE_FRET_X[f - 1] && x < UKE_FRET_X[f]) return { string: s, fret: f };
+    }
+    return null;
+  }
+
+  // Strings a move crosses, in the order they are crossed (top to bottom going down, bottom to top going up).
+  function ukeCrossings(fromY, toY) {
+    const list = [];
+    if (fromY === null || toY === fromY) return list;
+    const down = toY > fromY;
+    for (let i = 0; i < UKE_SY.length; i++) {
+      const sy = UKE_SY[i];
+      if (down ? (fromY < sy && toY >= sy) : (fromY > sy && toY <= sy)) list.push(i);
+    }
+    return down ? list : list.reverse();
+  }
+
+  function updateUkePick(x, y, show) {
+    const pick = $("#ukePick");
+    if (!pick) return;
+    pick.setAttribute("opacity", show ? "1" : "0");
+    if (show) {
+      pick.setAttribute("cx", x.toFixed(1));
+      pick.setAttribute("cy", y.toFixed(1));
+    }
+  }
+
+  // Browsers block sound until the first click or tap. When the room opens
+  // without one (a direct #ukulele link, or a mouse-only visit), offer a nudge.
+  function updateUkeWake() {
+    const wake = $("#ukeWake");
+    if (!wake) return;
+    wake.hidden = audio.hasClock() && (audio.now() > 0 || audio.muted);
+  }
+
+  function applyUkeMode(persist) {
+    const desktop = ukeMode !== "mobile";
+    const svg = $("#ukeSvg");
+    if (svg) svg.setAttribute("viewBox", desktop ? UKE_VIEW_DESKTOP : UKE_VIEW_MOBILE);
+    const stage = $("#ukeStage");
+    if (stage) stage.classList.toggle("is-mobile", !desktop);
+    $$("#ukeModeSwitch [data-uke-mode]").forEach((btn) => {
+      const on = btn.dataset.ukeMode === ukeMode;
+      btn.classList.toggle("is-active", on);
+      btn.setAttribute("aria-pressed", String(on));
+    });
+    const hint = $("#ukeHint");
+    if (hint) {
+      hint.textContent = desktop
+        ? "Move your mouse up and down across the strings to strum. Click a fret on the neck to play a chord."
+        : "Swipe the strings to strum, or press the fretboard below to play a chord.";
+    }
+    const mobileOnly = $("#ukeMobileOnly");
+    if (mobileOnly) mobileOnly.hidden = desktop;
+    const strumLabel = $("#ukeStrumLabel");
+    if (strumLabel) strumLabel.hidden = desktop;
+    // Stop any swipe in progress and hide the mouse pick when the mode changes.
+    const instrument = $("#ukeInstrument");
+    if (instrument) {
+      if (ukeSwipe) {
+        try { if (instrument.hasPointerCapture && instrument.hasPointerCapture(ukeSwipe.id)) instrument.releasePointerCapture(ukeSwipe.id); } catch (err) { /* ignore */ }
+      }
+      instrument.classList.remove("is-swiping", "is-over-fret");
+    }
+    ukeSwipe = null;
+    ukeLastY = null;
+    updateUkePick(0, 0, false);
+    if (persist) {
+      store.ukeMode = ukeMode;
+      saveStore();
+    }
+  }
+
+  function setUkeMode(mode) {
+    const next = mode === "mobile" ? "mobile" : "desktop";
+    if (next === ukeMode) return;
+    ukeMode = next;
+    applyUkeMode(true);
+  }
+
+  function initUkulele() {
+    renderUkeFretboard();
+    applyUkeMode(false);
+    updateUkeReadout();
+    updateUkeWake();
+  }
+
+  // Called whenever the Ukulele tab is opened (the click is also our chance to wake sound).
+  function onUkuleleShown() {
+    applyUkeMode(false);
+    updateUkeReadout();
+    if (!audio.muted) audio.unlock();
+    setTimeout(updateUkeWake, 260);
+  }
+
+  function onUkePointerDown(event) {
+    audio.unlock();
+    const instrument = $("#ukeInstrument");
+    if (!instrument) return;
+    const p = ukePoint(event);
+    if (ukeMode === "desktop") {
+      const hit = ukeFretAt(p.x, p.y);
+      if (hit) {
+        event.preventDefault();
+        ukeSetFret(hit.string, hit.fret, { play: true });
+      }
+      return;
+    }
+    if (event.pointerType === "mouse" && event.button !== 0) return;
+    if (ukeSwipe) return;
+    ukeSwipe = { id: event.pointerId, lastY: p.y, crossings: 0 };
+    try { instrument.setPointerCapture(event.pointerId); } catch (err) { /* older browsers */ }
+    instrument.classList.add("is-swiping");
+    event.preventDefault();
+  }
+
+  function onUkePointerMove(event) {
+    const instrument = $("#ukeInstrument");
+    if (!instrument) return;
+    const p = ukePoint(event);
+    if (ukeMode === "mobile") {
+      if (!ukeSwipe || event.pointerId !== ukeSwipe.id) return;
+      const prev = ukeSwipe.lastY;
+      ukeSwipe.lastY = p.y;
+      const crossed = ukeCrossings(prev, p.y);
+      if (crossed.length) {
+        ukeSwipe.crossings += crossed.length;
+        const base = audio.now ? audio.now() : 0;
+        crossed.forEach((i, k) => ukePluckString(i, { when: base + 0.012 + k * 0.016 }));
+      }
+      event.preventDefault();
+      return;
+    }
+    // Computer: the mouse is a pick. Glide up or down across a string to pluck it.
+    const svg = $("#ukeSvg");
+    const r = svg.getBoundingClientRect();
+    const inside = event.clientX >= r.left && event.clientX <= r.right && event.clientY >= r.top && event.clientY <= r.bottom;
+    updateUkePick(p.x, p.y, inside);
+    if (!inside) { ukeLastY = null; instrument.classList.remove("is-over-fret"); return; }
+    instrument.classList.toggle("is-over-fret", !!ukeFretAt(p.x, p.y));
+    if (event.pointerType && event.pointerType !== "mouse") { ukeLastY = p.y; return; }
+    if (ukeLastY === null) { ukeLastY = p.y; return; }
+    const crossed = ukeCrossings(ukeLastY, p.y);
+    ukeLastY = p.y;
+    if (crossed.length) {
+      audio.unlock();
+      const base = audio.now ? audio.now() : 0;
+      crossed.forEach((i, k) => ukePluckString(i, { when: base + 0.012 + k * 0.014 }));
+      setTimeout(updateUkeWake, 150);
+    }
+  }
+
+  function onUkePointerLeave() {
+    if (ukeMode !== "desktop" || ukeSwipe) return;
+    const instrument = $("#ukeInstrument");
+    updateUkePick(0, 0, false);
+    ukeLastY = null;
+    if (instrument) instrument.classList.remove("is-over-fret");
+  }
+
+  function onUkePointerUp(event) {
+    if (!ukeSwipe) return;
+    if (event.pointerId !== undefined && event.pointerId !== ukeSwipe.id) return;
+    const swipe = ukeSwipe;
+    ukeSwipe = null;
+    const instrument = $("#ukeInstrument");
+    if (instrument) {
+      instrument.classList.remove("is-swiping");
+      try { if (instrument.hasPointerCapture && instrument.hasPointerCapture(swipe.id)) instrument.releasePointerCapture(swipe.id); } catch (err) { /* ignore */ }
+    }
+    // A tap on a string (no swipe) plucks just that string.
+    if (event.type === "pointerup" && swipe.crossings === 0 && ukeMode === "mobile") {
+      const i = ukeStringAtY(swipe.lastY);
+      if (i >= 0) { audio.unlock(); ukePluckString(i, { when: (audio.now ? audio.now() : 0) + 0.012 }); }
+    }
+  }
+
   /* ------------------------------------------------------------------ navigation */
 
-  const VIEWS = ["main", "learn", "practice", "songs", "strum", "tune", "special"];
+  const VIEWS = ["main", "learn", "practice", "songs", "strum", "tune", "special", "ukulele"];
   let currentView = "main";
 
   function go(view) {
@@ -1350,6 +1715,7 @@
     }
     if (view === "songs") closeSong();
     if (view === "strum" && !strumRoom.running) renderStrumRoom();
+    if (view === "ukulele") onUkuleleShown();
 
     try {
       history.replaceState(null, "", `#${view}`);
@@ -4357,6 +4723,42 @@
       }
       if (event.target.closest("[data-pick-save]")) applySpecialPick();
     });
+
+    // ukulele: mode switch, mouse strum on the drawing, mobile swipe and fretboard
+    $("#ukeModeSwitch").addEventListener("click", (event) => {
+      const btn = event.target.closest("[data-uke-mode]");
+      if (!btn) return;
+      audio.unlock();
+      setUkeMode(btn.dataset.ukeMode);
+      setTimeout(updateUkeWake, 220);
+    });
+    $("#ukeWake").addEventListener("click", () => {
+      audio.unlock();
+      setTimeout(updateUkeWake, 240);
+    });
+    $("#ukeOpenBtn").addEventListener("click", () => {
+      ukeFrets = [0, 0, 0, 0];
+      updateUkeReadout();
+      ukePlayChord(false);
+    });
+    $("#ukeFretGrid").addEventListener("click", (event) => {
+      const cell = event.target.closest("[data-uke-s]");
+      if (!cell) return;
+      ukeSetFret(Number(cell.dataset.ukeS), Number(cell.dataset.ukeF), { play: true });
+    });
+    $("#view-ukulele").addEventListener("pointerdown", () => {
+      audio.unlock();
+      setTimeout(updateUkeWake, 180);
+    });
+    const ukeInstrument = $("#ukeInstrument");
+    if (ukeInstrument) {
+      ukeInstrument.addEventListener("pointerdown", onUkePointerDown);
+      ukeInstrument.addEventListener("pointermove", onUkePointerMove);
+      ukeInstrument.addEventListener("pointerleave", onUkePointerLeave);
+      ukeInstrument.addEventListener("pointerup", onUkePointerUp);
+      ukeInstrument.addEventListener("pointercancel", onUkePointerUp);
+      ukeInstrument.addEventListener("lostpointercapture", onUkePointerUp);
+    }
     $("#specialSpotlight").addEventListener("click", (event) => {
       const btn = event.target.closest("[data-special-hear]");
       if (!btn) return;
@@ -4816,6 +5218,7 @@
     renderGrid();
     renderSpecialSpotlight(false);
     renderSpecialGrid();
+    initUkulele();
     ensureSelection();
     applyPracticeTab();
     renderSongs();

@@ -1713,6 +1713,366 @@ h1 .accent {
 
 .special-picker-actions .btn { padding: 10px 18px; }
 
+/* ---------- Ukulele room ---------- */
+
+.uke-stage {
+  position: relative;
+  padding: 16px 22px 16px;
+  overflow: hidden;
+  background:
+    radial-gradient(820px 400px at 76% 44%, rgba(240, 166, 76, 0.16), transparent 70%),
+    radial-gradient(620px 340px at 8% 10%, rgba(75, 156, 140, 0.09), transparent 70%),
+    var(--paper);
+}
+
+.uke-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  margin-bottom: 6px;
+}
+
+.uke-mode {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  padding: 4px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: rgba(70, 37, 63, 0.07);
+}
+
+.uke-mode-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 16px 8px 13px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  font-family: var(--sans);
+  font-size: 0.86rem;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+  color: var(--ink-soft);
+  transition: background 0.2s, color 0.2s, box-shadow 0.2s;
+}
+
+.uke-mode-btn svg { width: 17px; height: 17px; flex: none; }
+.uke-mode-btn:hover { color: var(--plum); background: rgba(70, 37, 63, 0.05); }
+.uke-mode-btn.is-active { background: var(--plum); color: #fff6ea; box-shadow: 0 10px 18px -12px rgba(70, 37, 63, 0.8); }
+.uke-mode-btn:focus-visible { outline: 2px solid var(--coral); outline-offset: 2px; }
+
+.uke-hint {
+  flex: 1 1 260px;
+  margin: 0;
+  text-align: right;
+  font-size: 0.88rem;
+  font-weight: 700;
+  line-height: 1.45;
+  color: var(--ink-soft);
+}
+
+.uke-wake {
+  flex: none;
+  padding: 7px 13px;
+  border-radius: 999px;
+  border: 1.5px solid var(--coral);
+  background: #fff4ec;
+  font-family: var(--sans);
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: var(--coral-deep);
+  animation: ukeWakePulse 1.7s ease-in-out infinite;
+}
+.uke-wake:focus-visible { outline: 2px solid var(--coral); outline-offset: 2px; }
+
+@keyframes ukeWakePulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(224, 106, 78, 0.32); }
+  55% { box-shadow: 0 0 0 7px rgba(224, 106, 78, 0); }
+}
+
+.uke-play { position: relative; }
+
+.uke-strum-label {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 3px 10px;
+  margin: 4px 0;
+  text-align: center;
+}
+.uke-strum-label span { font-family: var(--display); font-weight: 600; font-size: 1.2rem; line-height: 1.2; color: var(--plum); }
+.uke-strum-label small { font-size: 0.82rem; font-weight: 700; color: var(--ink-soft); }
+
+.uke-instrument {
+  position: relative;
+  width: 100%;
+  max-width: 1024px;
+  margin: 0 auto;
+  cursor: ns-resize;
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.uke-instrument svg { display: block; width: 100%; height: auto; }
+
+.uke-stage.is-mobile .uke-instrument {
+  max-width: 520px;
+  cursor: grab;
+  touch-action: none;
+}
+
+/* On Mobile the drawing zooms to the body, so the neck parts step out of view. */
+.uke-stage.is-mobile .uke-neck-zone { display: none; }
+.uke-stage.is-mobile .uke-instrument.is-swiping { cursor: grabbing; }
+.uke-stage:not(.is-mobile) .uke-instrument.is-over-fret { cursor: pointer; }
+
+/* Strings wobble when plucked. */
+.uke-string { transform-box: fill-box; transform-origin: 50% 50%; }
+.uke-string-main { transition: stroke 0.2s, stroke-width 0.2s; }
+.uke-string.is-plucked { animation: ukeString 0.44s cubic-bezier(0.2, 0.7, 0.3, 1); }
+.uke-string.is-plucked .uke-string-main { stroke: #ffe3a8; stroke-width: 3.3; }
+
+@keyframes ukeString {
+  0% { transform: translateY(0); }
+  16% { transform: translateY(3.4px); }
+  36% { transform: translateY(-2.8px); }
+  56% { transform: translateY(1.9px); }
+  74% { transform: translateY(-1.1px); }
+  88% { transform: translateY(0.5px); }
+  100% { transform: translateY(0); }
+}
+
+.uke-pick {
+  pointer-events: none;
+  fill: rgba(255, 226, 166, 0.26);
+  stroke: #ffcf7c;
+  stroke-width: 2;
+  transition: opacity 0.15s;
+}
+
+.uke-dot circle { fill: var(--coral); stroke: #fff8ef; stroke-width: 2.6; }
+.uke-dot .uke-dot-shine { fill: rgba(255, 255, 255, 0.55); stroke: none; }
+
+.uke-tag-text {
+  font-family: var(--sans);
+  font-size: 13px;
+  font-weight: 800;
+  fill: var(--plum);
+}
+
+/* Mobile extras: caption and the touch fretboard. */
+.uke-mobile {
+  width: 100%;
+  max-width: 560px;
+  margin: 12px auto 0;
+}
+
+.uke-fret-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 3px 10px;
+  margin-bottom: 8px;
+  text-align: center;
+}
+.uke-fret-head span { font-family: var(--display); font-weight: 600; font-size: 1.2rem; line-height: 1.2; color: var(--plum); }
+.uke-fret-head small { font-size: 0.82rem; font-weight: 700; color: var(--ink-soft); }
+
+.uke-fretgrid {
+  display: grid;
+  grid-template-columns: 30px 44px repeat(7, minmax(0, 1fr));
+  grid-auto-rows: min-content;
+  padding: 8px 8px 12px;
+  border-radius: 20px;
+  border: 1px solid rgba(40, 20, 12, 0.4);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0) 34%),
+    linear-gradient(180deg, #5f3929 0%, #46261c 55%, #3a1f17 100%);
+  box-shadow: inset 0 12px 20px -14px rgba(0, 0, 0, 0.65), 0 18px 30px -24px rgba(50, 25, 15, 0.75);
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.uke-fret-corner { min-height: 24px; }
+.uke-fret-colhead {
+  display: grid;
+  place-items: center;
+  min-height: 24px;
+  padding-bottom: 3px;
+  font-family: var(--sans);
+  font-size: 0.66rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: rgba(255, 236, 214, 0.66);
+}
+.uke-fret-colhead.is-open { font-size: 0.58rem; letter-spacing: 0.03em; }
+
+.uke-fret-string {
+  display: grid;
+  place-items: center;
+  min-height: 46px;
+  font-family: var(--display);
+  font-weight: 600;
+  font-size: 0.98rem;
+  color: #ffe9cf;
+}
+
+.uke-cell {
+  position: relative;
+  height: 46px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-left: 2px solid rgba(238, 228, 212, 0.32);
+  background: transparent;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: background 0.15s;
+}
+
+.uke-cell.is-open {
+  border-left: 0;
+  box-shadow: inset -5px 0 0 #f0dfc3, inset -7px 0 0 rgba(0, 0, 0, 0.28);
+}
+
+/* The string running through every dot of a row. */
+.uke-cell::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 2px;
+  margin-top: -1px;
+  background: linear-gradient(180deg, rgba(255, 246, 228, 0.86), rgba(196, 176, 146, 0.55));
+  box-shadow: 0 1px 1px rgba(0, 0, 0, 0.35);
+  pointer-events: none;
+}
+
+/* The finger dot, or the ring for an open string. */
+.uke-cell::before {
+  content: "";
+  position: absolute;
+  z-index: 2;
+  left: 50%;
+  top: 50%;
+  width: 26px;
+  height: 26px;
+  margin: -13px 0 0 -13px;
+  border-radius: 50%;
+  background: var(--coral);
+  box-shadow: 0 5px 9px -4px rgba(110, 45, 18, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  opacity: 0;
+  transform: scale(0.55);
+  transition: opacity 0.15s, transform 0.22s var(--ease);
+  pointer-events: none;
+}
+
+.uke-cell.is-on::before { opacity: 1; transform: scale(1); }
+
+.uke-cell.is-open::before {
+  width: 18px;
+  height: 18px;
+  margin: -9px 0 0 -9px;
+  background: transparent;
+  border: 2.5px solid var(--plum);
+  box-shadow: none;
+}
+.uke-cell.is-open.is-on::before { border-color: #ffb37a; }
+
+.uke-cell:hover { background: rgba(255, 238, 210, 0.08); }
+.uke-cell:focus-visible { outline: 2px solid #ffd27a; outline-offset: -3px; border-radius: 8px; z-index: 3; }
+
+/* What your fingers are making right now. */
+.uke-readout {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px 18px;
+  margin-top: 12px;
+  padding: 12px 18px;
+  border-radius: 20px;
+  border: 1px solid var(--line);
+  background: rgba(255, 250, 243, 0.84);
+  transition: border-color 0.25s, background 0.25s;
+}
+
+.uke-readout.is-chord { border-color: rgba(224, 106, 78, 0.35); background: #fff8f1; }
+
+.uke-now {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1 1 190px;
+  min-width: 0;
+}
+
+.uke-now-kicker {
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  color: var(--coral-deep);
+}
+
+.uke-now-name {
+  font-family: var(--display);
+  font-weight: 600;
+  font-size: clamp(1.6rem, 2.6vw, 2.05rem);
+  line-height: 1.1;
+  color: var(--plum);
+  overflow-wrap: anywhere;
+}
+
+.uke-now-sub {
+  font-size: 0.86rem;
+  font-weight: 700;
+  line-height: 1.4;
+  color: var(--ink-soft);
+}
+
+.uke-notes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.uke-note {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  padding: 6px 11px 6px 8px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  font-family: var(--sans);
+  font-size: 0.88rem;
+  font-weight: 800;
+  line-height: 1.2;
+  color: var(--plum);
+  box-shadow: 0 6px 10px -10px rgba(70, 37, 63, 0.5);
+}
+
+.uke-note em {
+  font-style: normal;
+  font-size: 0.64rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  color: var(--ink-faint);
+}
+
+.uke-open-btn { flex: none; padding: 9px 15px; font-size: 0.84rem; }
+
 /* ---------- Practice ---------- */
 
 .practice-layout {
@@ -6479,6 +6839,51 @@ input[type="range"]::-moz-range-thumb {
 
 .main-learn-card:hover .main-learn-go svg { transform: translateX(4px); }
 
+/* The Ukulele room gets a wide banner card as the seventh room. */
+.main-learn-card.main-learn-wide {
+  grid-column: span 6;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    "kicker title go"
+    "kicker text go";
+  align-items: center;
+  column-gap: 20px;
+  row-gap: 4px;
+  padding: 20px 26px;
+  background:
+    radial-gradient(520px 200px at 92% 0%, rgba(240, 166, 76, 0.2), transparent 70%),
+    var(--paper);
+}
+
+.main-learn-card.main-learn-wide .main-learn-kicker {
+  grid-area: kicker;
+  align-self: center;
+  background: var(--mango-soft);
+  color: #8f5310;
+}
+
+.main-learn-card.main-learn-wide h3 {
+  grid-area: title;
+  align-self: end;
+  margin-top: 0;
+  font-size: 1.38rem;
+}
+
+.main-learn-card.main-learn-wide p {
+  grid-area: text;
+  align-self: start;
+  flex: none;
+  max-width: 72ch;
+}
+
+.main-learn-card.main-learn-wide .main-learn-go {
+  grid-area: go;
+  align-self: center;
+  margin-top: 0;
+  white-space: nowrap;
+}
+
 .main-credits { margin-bottom: clamp(34px, 5vw, 52px); }
 
 .main-credit-list {
@@ -6545,8 +6950,8 @@ body.is-main .footer { display: none; }
 
 /* ---------- Responsive ---------- */
 
-/* With seven tabs in the top bar, medium screens give the tabs their own row. */
-@media (max-width: 1460px) {
+/* With eight tabs in the top bar, medium screens give the tabs their own row. */
+@media (max-width: 1520px) {
   .topbar { flex-wrap: wrap; row-gap: 10px; }
   .tabs { order: 3; width: 100%; margin: 0; justify-content: center; }
   .tab { flex: 1; max-width: 170px; text-align: center; }
@@ -6694,6 +7099,16 @@ body.is-main .footer { display: none; }
   .main-learn-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .main-learn-card,
   .main-learn-card:nth-child(n+4) { grid-column: span 1; }
+  .main-learn-card.main-learn-wide {
+    grid-column: span 2;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    padding: 22px 22px 20px;
+  }
+  .main-learn-card.main-learn-wide h3 { font-size: 1.32rem; }
+  .main-learn-card.main-learn-wide .main-learn-go { align-self: flex-start; }
 
   .tuner-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
@@ -6759,6 +7174,23 @@ body.is-main .footer { display: none; }
   .special-picker-foot { margin-top: 10px; padding-top: 10px; }
   .special-picker-actions { width: 100%; }
   .special-picker-actions .btn { flex: 1 1 120px; }
+
+  .uke-stage { padding: 14px 12px 14px; border-radius: 22px; }
+  .uke-toolbar { gap: 8px 10px; margin-bottom: 4px; }
+  .uke-mode-btn { padding: 7px 13px 7px 11px; font-size: 0.82rem; }
+  .uke-mode-btn svg { width: 16px; height: 16px; }
+  .uke-hint { flex-basis: 100%; text-align: left; font-size: 0.84rem; }
+  .uke-fretgrid { grid-template-columns: 26px 38px repeat(7, minmax(0, 1fr)); padding: 6px 6px 10px; border-radius: 18px; }
+  .uke-cell { height: 44px; }
+  .uke-fret-string { min-height: 44px; font-size: 0.92rem; }
+  .uke-cell::before { width: 24px; height: 24px; margin: -12px 0 0 -12px; }
+  .uke-cell.is-open::before { width: 17px; height: 17px; margin: -8.5px 0 0 -8.5px; }
+  .uke-readout { margin-top: 12px; padding: 12px 14px; gap: 10px 12px; }
+  .uke-now { flex: 1 1 150px; }
+  .uke-now-name { font-size: 1.55rem; }
+  .uke-now-sub { font-size: 0.8rem; }
+  .uke-notes { order: 3; flex-basis: 100%; }
+  .uke-open-btn { padding: 8px 13px; font-size: 0.8rem; }
 
   .song-grid { grid-template-columns: 1fr; }
 
@@ -6845,8 +7277,15 @@ body.is-main .footer { display: none; }
   .main-about-card { padding: 24px 20px 22px; }
   .main-learn-grid { grid-template-columns: 1fr; }
   .main-learn-card { padding: 20px 20px 18px; }
+  .main-learn-card.main-learn-wide { grid-column: auto; padding: 20px 20px 18px; }
   .main-credit-list { grid-template-columns: 1fr; gap: 12px; }
   .main-credit { padding: 14px 16px; }
+}
+
+/* Eight tabs fit neatly as two rows of four on narrower screens. */
+@media (max-width: 640px) {
+  .tabs { flex-wrap: wrap; overflow-x: visible; border-radius: 24px; }
+  .tab { flex: 1 1 calc(25% - 4px); max-width: none; padding: 9px 4px; font-size: 0.84rem; }
 }
 
 @media (max-width: 540px) {
@@ -6859,8 +7298,17 @@ body.is-main .footer { display: none; }
 @media (max-width: 420px) {
   .mini-stats { display: none; }
   .tabs { flex-wrap: wrap; overflow-x: visible; border-radius: 24px; }
-  .tab { flex: 1 1 calc(33.333% - 4px); max-width: none; padding: 9px 6px; font-size: 0.88rem; }
-  .tab:last-child:nth-child(3n+1) { flex-basis: 100%; }
+  .tab { flex: 1 1 calc(25% - 4px); max-width: none; padding: 9px 2px; font-size: 0.8rem; }
+  .uke-fretgrid { grid-template-columns: 22px 34px repeat(7, minmax(0, 1fr)); }
+  .uke-fret-colhead { font-size: 0.6rem; }
+  .uke-fret-colhead.is-open { font-size: 0.54rem; }
+  .uke-cell { height: 42px; }
+  .uke-fret-string { min-height: 42px; font-size: 0.86rem; }
+  .uke-cell::before { width: 22px; height: 22px; margin: -11px 0 0 -11px; }
+  .uke-cell.is-open::before { width: 16px; height: 16px; margin: -8px 0 0 -8px; }
+  .uke-now { flex: 1 1 120px; }
+  .uke-now-name { font-size: 1.45rem; }
+  .uke-open-btn { padding: 8px 11px; font-size: 0.78rem; }
   .chord-card svg { width: 64px; }
   .tuner-grid { gap: 12px; }
   .tuner-letter { font-size: 3.2rem; }
@@ -6889,6 +7337,13 @@ body.is-main .footer { display: none; }
   .special-dialog .special-picker { padding: 22px 12px 12px; }
   .picker-family { padding: 8px 8px 9px; }
   .picker-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; }
+}
+
+@media (max-width: 360px) {
+  .uke-fretgrid { grid-template-columns: 16px 29px repeat(7, minmax(0, 1fr)); padding-left: 4px; padding-right: 4px; }
+  .uke-fret-string { font-size: 0.8rem; }
+  .uke-fret-colhead.is-open { font-size: 0.5rem; letter-spacing: 0; }
+  .uke-note { padding: 5px 9px 5px 7px; font-size: 0.82rem; }
 }
 
 @media (prefers-reduced-motion: reduce) {

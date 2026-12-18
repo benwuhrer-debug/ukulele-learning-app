@@ -329,6 +329,36 @@ window.UKC = window.UKC || {};
       });
     },
 
+    /* Playable ukulele: one string (0 = G, 1 = C, 2 = E, 3 = A) at any fret. */
+    ukePluck(stringIndex, fret, when, opts) {
+      const options = opts || {};
+      if (muted) return;
+      if (!ensure()) return;
+      const i = Math.max(0, Math.min(3, Math.round(Number(stringIndex) || 0)));
+      const f = Math.max(0, Math.min(24, Math.round(Number(fret) || 0)));
+      const t0 = Math.max(ctx.currentTime + 0.008, when || 0);
+      const gain = options.gain === undefined ? 0.5 : options.gain;
+      pluck(noteFreq(OPEN_FREQS[i], f), t0, gain * STRING_TRIM[i], Math.floor(Math.random() * VARIANTS));
+    },
+
+    /* Playable ukulele: strum four frets (G, C, E, A) down or up. */
+    ukeStrum(frets, when, opts) {
+      const options = opts || {};
+      if (muted || !Array.isArray(frets)) return;
+      if (!ensure()) return;
+      const t0 = Math.max(ctx.currentTime + 0.01, when || 0);
+      const up = !!options.up;
+      const spread = options.spread === undefined ? 0.026 : options.spread;
+      const gain = options.gain === undefined ? 0.44 : options.gain;
+      const variant = Math.floor(Math.random() * VARIANTS);
+      for (let order = 0; order < 4; order++) {
+        const i = up ? 3 - order : order;
+        const f = Math.max(0, Math.min(24, Math.round(Number(frets[i]) || 0)));
+        const jitter = (Math.random() - 0.5) * 0.006;
+        pluck(noteFreq(OPEN_FREQS[i], f), t0 + order * spread + jitter, gain * STRING_TRIM[i], variant);
+      }
+    },
+
     /* A chuck: a muted, percussive slap across the strings (the "X" in a
        strum pattern). Short band-passed noise for the string slap plus a
        soft low thump for the body, gone in a tenth of a second. */
