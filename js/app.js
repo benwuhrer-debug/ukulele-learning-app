@@ -99,6 +99,7 @@
     advanced: false,        // Advanced access: every belt and level is open for practice
     easy: false,            // Easy mode (Advanced panel only): every belt open, every level short, slow, Am C G F and lenient
     focusBelt: null,        // belt picked in Advanced access or Easy mode (0..19), or null for the first unearned one
+    specialView: "shelf",   // Special tab display: "shelf" (books on shelves) or "cards" (chord cards)
     tier: 0,                // current belt run: 0 normal, 1 Very Hard, 2 Master Hard
     ukePoints: 0,           // UKE Points: 0 at the start, 1 after the normal Black belt, 15 after the Very Hard Black belt
     pathComplete: false,    // true once the Master Hard Black belt is finished
@@ -281,6 +282,7 @@
         advanced: parsed.advanced === true,
         easy: parsed.easy === true,
         focusBelt: Number.isInteger(parsed.focusBelt) && parsed.focusBelt >= 0 && parsed.focusBelt < BELTS.length ? parsed.focusBelt : null,
+        specialView: parsed.specialView === "cards" ? "cards" : "shelf",
         tier: tier,
         ukePoints: ukePoints,
         pathComplete: pathComplete,
@@ -883,6 +885,7 @@
 
   let specialFamily = "all";
   let selectedSpecial = "C";
+  let specialView = store.specialView === "cards" ? "cards" : "shelf";
 
   // Finger-by-finger steps for a special chord. Strings held by the same
   // finger become one step: a barre for the index, or a small squeeze for the
@@ -962,35 +965,71 @@
     }
   }
 
+  // One chord in the current display: a card in the grid, or a book on the
+  // shelf whose name runs down the spine. The ribbon marks the open chord.
+  function specialChordMarkup(chord, family, index) {
+    const on = chord.id === selectedSpecial;
+    const id = escapeHtml(chord.id);
+    const badge = escapeHtml(family.badge);
+    if (specialView === "cards") {
+      return `
+        <button type="button" class="special-card${on ? " is-selected" : ""}" data-special-chord="${id}" aria-pressed="${on}" aria-label="${id}, ${badge}. ${escapeHtml(family.blurb)}">
+          ${chordSVG(chord, { labels: true })}
+          <span class="special-card-name">${id}</span>
+          <span class="special-card-type">${badge}</span>
+        </button>`;
+    }
+    return `
+      <button type="button" class="book${on ? " is-selected" : ""}" data-special-chord="${id}" aria-pressed="${on}" aria-label="${id}, ${badge}. Open this book for the fingering and sound." style="--i:${index}">
+        <span class="book-ribbon" aria-hidden="true"></span>
+        <span class="book-name">${id}</span>
+      </button>`;
+  }
+
   function renderSpecialGrid() {
     const holder = $("#specialSections");
     const title = $("#specialShelfTitle");
     if (!holder) return;
     const families = specialFamily === "all" ? SPECIAL_FAMILIES : SPECIAL_FAMILIES.filter((f) => f.id === specialFamily);
     if (title) title.textContent = specialFamily === "all" ? `All ${SPECIAL_CHORDS.length} chords` : `${families[0].badge} chords`;
+    const shelfView = specialView !== "cards";
+    $$("#specialViewSwitch [data-special-view]").forEach((btn) => {
+      const on = btn.dataset.specialView === specialView;
+      btn.classList.toggle("is-active", on);
+      btn.setAttribute("aria-pressed", String(on));
+    });
+    holder.classList.toggle("is-shelf-view", shelfView);
     holder.innerHTML = families.map((family) => {
       const chords = SPECIAL_CHORDS.filter((c) => c.family === family.id);
-      const cards = chords.map((chord) => {
-        const on = chord.id === selectedSpecial;
-        return `
-          <button type="button" class="special-card${on ? " is-selected" : ""}" data-special-chord="${escapeHtml(chord.id)}" aria-pressed="${on}" aria-label="${escapeHtml(chord.id)}, ${escapeHtml(family.badge)}. ${escapeHtml(family.blurb)}">
-            ${chordSVG(chord, { labels: true })}
-            <span class="special-card-name">${escapeHtml(chord.id)}</span>
-            <span class="special-card-type">${escapeHtml(family.badge)}</span>
-          </button>`;
-      }).join("");
+      const items = chords.map((chord, i) => specialChordMarkup(chord, family, i)).join("");
       const heading = family.label === family.badge
         ? `<span class="special-family-chip is-${family.id}">${escapeHtml(family.label)}</span>`
         : `<span class="special-family-chip is-${family.id}">${escapeHtml(family.label)}</span>${escapeHtml(family.badge)}`;
+      const body = shelfView
+        ? `<div class="book-shelf is-${family.id}">
+            <div class="shelf-books" role="group" aria-label="${escapeHtml(family.badge)} chords on the shelf">${items}</div>
+            <div class="shelf-plank" aria-hidden="true"></div>
+          </div>`
+        : `<div class="special-grid">${items}</div>`;
       return `
         <section class="special-section" aria-labelledby="specialFam-${family.id}">
           <div class="special-section-head">
             <h3 class="special-section-title" id="specialFam-${family.id}">${heading}</h3>
             <p class="special-section-sub">${escapeHtml(family.blurb)} <span class="special-count">${chords.length} chords</span></p>
           </div>
-          <div class="special-grid">${cards}</div>
+          ${body}
         </section>`;
     }).join("");
+  }
+
+  // Switch the Special tab between the bookshelf and the chord cards.
+  function setSpecialView(mode) {
+    const next = mode === "cards" ? "cards" : "shelf";
+    if (specialView === next) return;
+    specialView = next;
+    store.specialView = next;
+    saveStore();
+    renderSpecialGrid();
   }
 
   function setSpecialFamily(id) {
@@ -1009,7 +1048,7 @@
     const chord = specialById[id];
     if (!chord) return;
     selectedSpecial = id;
-    $$("#specialSections .special-card").forEach((card) => {
+    $$("#specialSections [data-special-chord]").forEach((card) => {
       const on = card.dataset.specialChord === id;
       card.classList.toggle("is-selected", on);
       card.setAttribute("aria-pressed", String(on));
@@ -4006,6 +4045,11 @@
       const btn = event.target.closest("[data-special-family]");
       if (!btn) return;
       setSpecialFamily(btn.dataset.specialFamily);
+    });
+    $("#specialViewSwitch").addEventListener("click", (event) => {
+      const btn = event.target.closest("[data-special-view]");
+      if (!btn) return;
+      setSpecialView(btn.dataset.specialView);
     });
     $("#specialSections").addEventListener("click", (event) => {
       const card = event.target.closest("[data-special-chord]");

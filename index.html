@@ -615,7 +615,7 @@
       <div>
         <p class="eyebrow">Beyond the first 22</p>
         <h1>Special chords, <span class="accent">every colour</span></h1>
-        <p class="lede">Nine chord families in all twelve keys: 108 shapes to explore, from bright majors to funky ninths. Tap any chord to see where your fingers go and hear how it sounds. These live on their own shelf, separate from the 22 chords in your Chords library and belt path.</p>
+        <p class="lede">Nine chord families in all twelve keys: 108 shapes to explore, from bright majors to funky ninths. Tap a book on the shelf to see where your fingers go and hear how it sounds, and switch between the bookshelf and chord cards any time. These live on their own shelf, separate from the 22 chords in your Chords library and belt path.</p>
       </div>
     </div>
 
@@ -625,8 +625,20 @@
       </aside>
 
       <div class="library special-library">
-        <div class="library-head">
-          <h2 class="section-title" id="specialShelfTitle">All 108 chords</h2>
+        <div class="library-head special-library-head">
+          <div class="special-title-row">
+            <h2 class="section-title" id="specialShelfTitle">All 108 chords</h2>
+            <div class="view-switch" id="specialViewSwitch" role="group" aria-label="How to show special chords">
+              <button class="view-switch-btn is-active" type="button" data-special-view="shelf" aria-pressed="true">
+                <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="3.4" width="3.6" height="13.2" rx="1" fill="currentColor"/><rect x="8" y="3.4" width="3.6" height="13.2" rx="1" fill="currentColor"/><rect x="13" y="4.1" width="3.4" height="12.8" rx="1" fill="currentColor" transform="rotate(9 14.7 10.5)"/></svg>
+                Shelf
+              </button>
+              <button class="view-switch-btn" type="button" data-special-view="cards" aria-pressed="false">
+                <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="3" width="6.2" height="6.2" rx="1.6" fill="currentColor"/><rect x="10.8" y="3" width="6.2" height="6.2" rx="1.6" fill="currentColor"/><rect x="3" y="10.8" width="6.2" height="6.2" rx="1.6" fill="currentColor"/><rect x="10.8" y="10.8" width="6.2" height="6.2" rx="1.6" fill="currentColor"/></svg>
+                Cards
+              </button>
+            </div>
+          </div>
           <div class="filters special-filters" id="specialFilters" role="group" aria-label="Filter special chords by family">
             <button class="filter is-active" type="button" data-special-family="all" aria-pressed="true">All <span class="filter-count">108</span></button>
             <button class="filter" type="button" data-special-family="major" aria-pressed="false">Major</button>
