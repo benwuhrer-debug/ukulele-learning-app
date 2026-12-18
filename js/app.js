@@ -42,6 +42,17 @@
   const VERY_HARD_POINT = 1;      // passing the normal Black belt
   const MASTER_HARD_POINT = 15;   // passing the Very Hard Black belt
   const STAR_KEY_RE = /^(?:(?:vh|mh):)?\d+-\d+$/;
+  // Ukulele room tuning: one MIDI note per string in G, C, E, A order.
+  const UKE_DEFAULT_TUNING = [67, 60, 64, 69]; // G4 C4 E4 A4 (standard high G)
+  const UKE_MIDI_MIN = 43;        // lowest a string can be tuned: G2
+  const UKE_MIDI_MAX = 84;        // highest: C6
+
+  function cleanUkeTuning(value) {
+    if (!Array.isArray(value) || value.length !== 4) return UKE_DEFAULT_TUNING.slice();
+    const notes = value.map((n) => Math.round(Number(n)));
+    if (notes.some((n) => !Number.isFinite(n) || n < UKE_MIDI_MIN || n > UKE_MIDI_MAX)) return UKE_DEFAULT_TUNING.slice();
+    return notes;
+  }
 
   /* ---- daily quests & Belt EXP ---- */
 
@@ -103,6 +114,7 @@
     specialView: "shelf",   // Special tab display: "shelf" (books on shelves) or "cards" (chord cards)
     specialPick: null,      // Special chords picked for the shelf: null = all 108, or an array of chord ids
     ukeMode: "desktop",     // Ukulele room controls: "desktop" (mouse) or "mobile" (swipe and tap the fretboard)
+    ukeTuning: UKE_DEFAULT_TUNING.slice(), // Ukulele room tuning: MIDI note for each string, G C E A order
     tier: 0,                // current belt run: 0 normal, 1 Very Hard, 2 Master Hard
     ukePoints: 0,           // UKE Points: 0 at the start, 1 after the normal Black belt, 15 after the Very Hard Black belt
     pathComplete: false,    // true once the Master Hard Black belt is finished
@@ -294,6 +306,7 @@
         specialView: parsed.specialView === "cards" ? "cards" : "shelf",
         specialPick: specialPick,
         ukeMode: parsed.ukeMode === "mobile" || parsed.ukeMode === "desktop" ? parsed.ukeMode : (prefersTouch ? "mobile" : "desktop"),
+        ukeTuning: cleanUkeTuning(parsed.ukeTuning),
         tier: tier,
         ukePoints: ukePoints,
         pathComplete: pathComplete,
@@ -1329,64 +1342,126 @@
   }
 
   /* ------------------------------------------------------------------ UKULELE view */
-  // A playable ukulele lying on its side: the G, C, E and A strings run left
+  // A playable 25-fret ukulele lying on its side: the four strings run left
   // to right, top to bottom. On a computer the mouse strums by crossing
   // strings up or down and clicking a fret fingers it. On Mobile a finger
-  // swipes across the strings and the fretboard grid fingers a string, with
-  // the whole chord sounding straight away.
+  // swipes across the strings and the fretboard grid fingers a string. Each
+  // string can be retuned (well-known tunings or a semitone at a time); the
+  // note names, chord names, drawing and sound all follow the tuning.
 
-  const UKE_SY = [195, 225, 255, 285];                         // string lines in the drawing (viewBox units)
-  const UKE_FRET_X = [164, 232, 294, 350, 400, 445, 485, 521]; // left edges of frets 1..7, then the right edge of fret 7
-  const UKE_LAST_FRET = 7;
-  const UKE_STRING_LETTERS = ["G", "C", "E", "A"];
+  const UKE_SY = [195, 225, 255, 285];              // string lines in the drawing (viewBox units)
+  const UKE_NUT_X = 164;                            // where the strings leave the nut
+  const UKE_BRIDGE_X = 882;                         // the saddle
+  const UKE_SCALE = UKE_BRIDGE_X - UKE_NUT_X;       // sounding length of the strings
+  const UKE_LAST_FRET = 25;
+  // Like a real fretboard, fret n sits at 1 - 2^(-n/12) of the scale length.
+  // Index 0 is the nut, then the wire of frets 1 to 25.
+  const UKE_FRET_X = [UKE_NUT_X];
+  for (let ukeF = 1; ukeF <= UKE_LAST_FRET; ukeF++) {
+    UKE_FRET_X.push(UKE_NUT_X + UKE_SCALE * (1 - Math.pow(2, -ukeF / 12)));
+  }
+  const UKE_INLAY_SINGLE = [3, 5, 7, 9, 15, 17, 19, 21];
+  const UKE_INLAY_DOUBLE = [12, 24];
   const UKE_VIEW_DESKTOP = "0 84 1000 390";
-  const UKE_VIEW_MOBILE = "560 56 432 366";
+  const UKE_VIEW_MOBILE = "592 60 400 360"; // zoomed to the body, starting right where the strings meet the wood
+
+  const UKE_TUNING_PRESETS = [
+    { id: "standard", name: "Standard", notes: "G C E A", hint: "High G, the classic ukulele sound", midi: [67, 60, 64, 69] },
+    { id: "lowg", name: "Low G", notes: "g C E A", hint: "The top string an octave lower, for a warmer bass", midi: [55, 60, 64, 69] },
+    { id: "d", name: "D tuning", notes: "A D F# B", hint: "Brighter, the traditional British tuning", midi: [69, 62, 66, 71] },
+    { id: "baritone", name: "Baritone", notes: "D G B E", hint: "Deep and guitar-like", midi: [50, 55, 59, 64] },
+    { id: "slack", name: "Slack key", notes: "G C E G", hint: "Open C: the bottom string tuned down to G", midi: [67, 60, 64, 67] }
+  ];
 
   let ukeMode = store.ukeMode === "mobile" ? "mobile" : "desktop";
+  let ukeTuning = store.ukeTuning.slice();
+  let ukeTuneOpen = false;
   let ukeFrets = [0, 0, 0, 0];
   let ukeChordIndex = null;
   let ukeSwipe = null;
   let ukeLastY = null;
   const ukePulseTimers = [0, 0, 0, 0];
 
-  function ukeStringNote(stringIndex, fret) {
-    const base = NOTE_SCALE.indexOf(OPEN_NOTES[stringIndex]);
-    return NOTE_SCALE[(base + fret) % 12];
+  function ukeMidiName(midi) {
+    const m = Math.max(0, Math.round(Number(midi) || 0));
+    return `${NOTE_SCALE[m % 12]}${Math.floor(m / 12) - 1}`;
   }
 
-  // Every named shape the app knows (the 22 chords first, then the 108 special
-  // chords) that the seven-fret board can make.
+  // One letter per string, as currently tuned (G, C, E, A when standard).
+  function ukeLetters() {
+    return ukeTuning.map((midi) => NOTE_SCALE[((midi % 12) + 12) % 12]);
+  }
+
+  function ukeTuningFreqs() {
+    return ukeTuning.map((midi) => 440 * Math.pow(2, (midi - 69) / 12));
+  }
+
+  function ukePreset() {
+    return UKE_TUNING_PRESETS.find((p) => p.midi.every((m, i) => m === ukeTuning[i])) || null;
+  }
+
+  // Low G and other octave changes keep the standard note names, so chords
+  // are read straight off the shape, exactly as with high G.
+  function ukeStandardPitch() {
+    return ukeTuning.every((midi, i) => (((midi - UKE_DEFAULT_TUNING[i]) % 12) + 12) % 12 === 0);
+  }
+
+  function ukeStringNote(stringIndex, fret) {
+    return NOTE_SCALE[(((ukeTuning[stringIndex] || 0) + fret) % 12 + 12) % 12];
+  }
+
+  // Every named shape the app knows (the 22 library chords first, then the 108
+  // special chords) that the 25-fret board can make. byFrets reads tunings
+  // with the standard note names; byPitch finds the chord a fingering really
+  // sounds in any other tuning, so a C shape in D tuning is named D.
   function ukeShapeIndex() {
     if (ukeChordIndex) return ukeChordIndex;
-    ukeChordIndex = new Map();
+    const byFrets = new Map();
+    const byPitch = new Map();
+    const standardOpen = UKE_DEFAULT_TUNING.map((m) => m % 12);
     const add = (chord, detail) => {
       if (!chord || !Array.isArray(chord.frets) || chord.frets.length !== 4) return;
       if (chord.frets.some((f) => !Number.isInteger(f) || f < 0 || f > UKE_LAST_FRET)) return;
       const key = chord.frets.join("-");
-      if (!ukeChordIndex.has(key)) ukeChordIndex.set(key, { name: chord.id, detail: detail });
+      if (!byFrets.has(key)) byFrets.set(key, { name: chord.id, detail: detail });
+      const pcs = chord.frets.map((f, i) => (standardOpen[i] + f) % 12);
+      const pitchKey = Array.from(new Set(pcs)).sort((a, b) => a - b).join(",");
+      if (!byPitch.has(pitchKey)) byPitch.set(pitchKey, { name: chord.id, detail: detail });
     };
     CHORDS.forEach((chord) => add(chord, `${chord.id} ${qualityLabel[chord.quality] || ""}`.trim()));
     SPECIAL_CHORDS.forEach((chord) => add(chord, `${chord.rootName} ${chord.familyLong}`));
+    ukeChordIndex = { byFrets: byFrets, byPitch: byPitch };
     return ukeChordIndex;
   }
 
   function ukeCurrentShape() {
     const isOpen = ukeFrets.every((f) => f === 0);
-    const match = isOpen ? null : ukeShapeIndex().get(ukeFrets.join("-")) || null;
-    return { isOpen, match };
+    let match = null;
+    if (!isOpen) {
+      const index = ukeShapeIndex();
+      if (ukeStandardPitch()) {
+        match = index.byFrets.get(ukeFrets.join("-")) || null;
+      } else {
+        const pcs = ukeFrets.map((f, i) => (ukeTuning[i] + f) % 12);
+        const pitchKey = Array.from(new Set(pcs)).sort((a, b) => a - b).join(",");
+        match = index.byPitch.get(pitchKey) || null;
+      }
+    }
+    return { isOpen: isOpen, match: match };
   }
 
   function updateUkeReadout() {
     const shape = ukeCurrentShape();
     const isOpen = shape.isOpen;
     const match = shape.match;
+    const letters = ukeLetters();
     const kicker = $("#ukeNowKicker");
     const name = $("#ukeChordName");
     const sub = $("#ukeChordSub");
     const readout = $("#ukeReadout");
     if (kicker) kicker.textContent = isOpen ? "Nothing pressed yet" : match ? "Chord recognised" : "Custom fingering";
     if (name) name.textContent = isOpen ? "Open strings" : match ? match.name : "Your own shape";
-    if (sub) sub.textContent = isOpen ? "G, C, E and A ringing free" : match ? match.detail : "No chord name for these fingers, but it still plays";
+    if (sub) sub.textContent = isOpen ? `${letters[0]}, ${letters[1]}, ${letters[2]} and ${letters[3]} ringing free` : match ? match.detail : "No chord name for these fingers, but it still plays";
     if (readout) {
       readout.classList.toggle("is-open", isOpen);
       readout.classList.toggle("is-chord", !isOpen && !!match);
@@ -1395,7 +1470,7 @@
     if (notes) {
       notes.innerHTML = ukeFrets.map((fret, i) => {
         const note = ukeStringNote(i, fret);
-        return `<span class="uke-note" title="${UKE_STRING_LETTERS[i]} string: ${note}" aria-label="${UKE_STRING_LETTERS[i]} string: ${note}"><em>${UKE_STRING_LETTERS[i]}</em>${note}</span>`;
+        return `<span class="uke-note" title="${letters[i]} string: ${note}" aria-label="${letters[i]} string: ${note}"><em>${letters[i]}</em>${note}</span>`;
       }).join("");
     }
     const dots = $("#ukeDots");
@@ -1403,22 +1478,51 @@
       dots.innerHTML = ukeFrets.map((fret, i) => {
         if (!fret) return "";
         const x = (UKE_FRET_X[fret - 1] + UKE_FRET_X[fret]) / 2;
+        const width = UKE_FRET_X[fret] - UKE_FRET_X[fret - 1];
+        // Finger dots shrink as the frets get closer together near the body.
+        const r = Math.max(5.2, Math.min(13.5, width * 0.4));
         const y = UKE_SY[i];
-        return `<g class="uke-dot"><circle cx="${x.toFixed(1)}" cy="${y}" r="13.5"/><circle class="uke-dot-shine" cx="${(x - 4.2).toFixed(1)}" cy="${y - 4.4}" r="3.4"/></g>`;
+        return `<g class="uke-dot"><circle cx="${x.toFixed(1)}" cy="${y}" r="${r.toFixed(1)}"/><circle class="uke-dot-shine" cx="${(x - r * 0.3).toFixed(1)}" cy="${(y - r * 0.32).toFixed(1)}" r="${(r * 0.25).toFixed(1)}"/></g>`;
       }).join("");
     }
     syncUkeFretboard();
   }
 
-  // The touch fretboard shown under the zoomed body on Mobile.
+  // Frets and inlay dots on the drawing, spaced like a real fretboard.
+  function renderUkeNeck() {
+    const frets = $("#ukeFrets");
+    if (frets) {
+      let html = "";
+      for (let f = 1; f <= UKE_LAST_FRET; f++) {
+        const x = UKE_FRET_X[f].toFixed(1);
+        html += `<line x1="${x}" y1="186" x2="${x}" y2="294" stroke-width="${f > 15 ? 1.9 : 2.4}"/>`;
+      }
+      frets.innerHTML = html;
+    }
+    const inlays = $("#ukeInlays");
+    if (inlays) {
+      const marker = (f, cy) => {
+        const x = ((UKE_FRET_X[f - 1] + UKE_FRET_X[f]) / 2).toFixed(1);
+        return `<circle cx="${x}" cy="${cy}" r="3.4"/>`;
+      };
+      let html = "";
+      UKE_INLAY_SINGLE.forEach((f) => { html += marker(f, 240); });
+      UKE_INLAY_DOUBLE.forEach((f) => { html += marker(f, 210) + marker(f, 270); });
+      inlays.innerHTML = html;
+    }
+  }
+
+  // The touch fretboard shown under the zoomed body on Mobile: open plus 25 frets.
   function renderUkeFretboard() {
     const grid = $("#ukeFretGrid");
-    if (!grid || grid.childElementCount) return;
+    if (!grid) return;
+    const marks = UKE_INLAY_SINGLE.concat(UKE_INLAY_DOUBLE);
     let html = `<div class="uke-fret-corner" aria-hidden="true"></div><div class="uke-fret-colhead is-open" aria-hidden="true">Open</div>`;
-    for (let f = 1; f <= UKE_LAST_FRET; f++) html += `<div class="uke-fret-colhead" aria-hidden="true">${f}</div>`;
+    for (let f = 1; f <= UKE_LAST_FRET; f++) html += `<div class="uke-fret-colhead${marks.includes(f) ? " is-mark" : ""}" aria-hidden="true">${f}</div>`;
+    const letters = ukeLetters();
     for (let s = 0; s < 4; s++) {
-      const letter = UKE_STRING_LETTERS[s];
-      html += `<span class="uke-fret-string" aria-hidden="true">${letter}</span>`;
+      const letter = letters[s];
+      html += `<span class="uke-fret-string" data-uke-row="${s}" aria-hidden="true">${letter}</span>`;
       html += `<button class="uke-cell is-open" type="button" data-uke-s="${s}" data-uke-f="0" aria-pressed="true" aria-label="${letter} string open: play the chord"><span class="sr-only">Open</span></button>`;
       for (let f = 1; f <= UKE_LAST_FRET; f++) {
         html += `<button class="uke-cell" type="button" data-uke-s="${s}" data-uke-f="${f}" aria-pressed="false" aria-label="${letter} string, fret ${f}: play the chord"><span class="sr-only">Fret ${f}</span></button>`;
@@ -1433,6 +1537,115 @@
       cell.classList.toggle("is-on", on);
       cell.setAttribute("aria-pressed", String(on));
     });
+  }
+
+  /* ---- Ukulele tuning panel ---- */
+
+  function renderUkeTunePanel() {
+    const presets = $("#ukeTunePresets");
+    if (presets && !presets.childElementCount) {
+      presets.innerHTML = UKE_TUNING_PRESETS.map((p) => `<button class="uke-preset" type="button" data-uke-preset="${p.id}" aria-pressed="false" title="${p.hint}"><b>${p.name}</b><small>${p.notes}</small></button>`).join("");
+    }
+    const rows = $("#ukeTuneStrings");
+    if (rows && !rows.childElementCount) {
+      const ord = ["1st string", "2nd string", "3rd string", "4th string"];
+      rows.innerHTML = ord.map((name, s) => `
+        <div class="uke-tune-string" data-uke-tune-row="${s}">
+          <span class="uke-tune-string-name"><em>${name}</em><b data-uke-tune-letter="${s}">${ukeLetters()[s]}</b></span>
+          <span class="uke-stepper">
+            <button class="uke-step-btn" type="button" data-uke-tune-down="${s}" aria-label="Tune the ${name} down one semitone">&minus;</button>
+            <span class="uke-step-note" data-uke-tune-note="${s}">${ukeMidiName(ukeTuning[s])}</span>
+            <button class="uke-step-btn" type="button" data-uke-tune-up="${s}" aria-label="Tune the ${name} up one semitone">+</button>
+          </span>
+        </div>`).join("");
+    }
+  }
+
+  // Paint every place the tuning shows: the Tune button, the panel and the
+  // string names on the drawing and the touch fretboard.
+  function updateUkeTuningUI() {
+    const preset = ukePreset();
+    const letters = ukeLetters();
+    const summary = $("#ukeTuneSummary");
+    if (summary) summary.textContent = preset ? `${preset.name} · ${preset.notes}` : `Custom · ${letters.join(" ")}`;
+    $$("#ukeTunePresets [data-uke-preset]").forEach((btn) => {
+      const on = !!preset && preset.id === btn.dataset.ukePreset;
+      btn.classList.toggle("is-active", on);
+      btn.setAttribute("aria-pressed", String(on));
+    });
+    const reset = $("#ukeTuneReset");
+    if (reset) reset.hidden = !!preset && preset.id === "standard";
+    const ord = ["1st", "2nd", "3rd", "4th"];
+    $$("#ukeTuneStrings .uke-tune-string").forEach((row) => {
+      const s = Number(row.dataset.ukeTuneRow);
+      const midi = ukeTuning[s];
+      const letter = letters[s];
+      const label = $(`[data-uke-tune-letter="${s}"]`, row);
+      const note = $(`[data-uke-tune-note="${s}"]`, row);
+      const down = $(`[data-uke-tune-down="${s}"]`, row);
+      const up = $(`[data-uke-tune-up="${s}"]`, row);
+      if (label) label.textContent = letter;
+      if (note) note.textContent = ukeMidiName(midi);
+      if (down) {
+        down.disabled = midi <= UKE_MIDI_MIN;
+        down.setAttribute("aria-label", `Tune the ${ord[s]} string (${letter}) down one semitone to ${ukeMidiName(Math.max(UKE_MIDI_MIN, midi - 1))}`);
+      }
+      if (up) {
+        up.disabled = midi >= UKE_MIDI_MAX;
+        up.setAttribute("aria-label", `Tune the ${ord[s]} string (${letter}) up one semitone to ${ukeMidiName(Math.min(UKE_MIDI_MAX, midi + 1))}`);
+      }
+    });
+    $$("[data-uke-tag]").forEach((tag) => { tag.textContent = letters[Number(tag.dataset.ukeTag)] || ""; });
+    const svg = $("#ukeSvg");
+    if (svg) svg.setAttribute("aria-label", `A ukulele lying on its side, tuned ${letters.join(" ")}, with four strings running from the tuning pegs across the 25-fret board to the bridge.`);
+    $$("#ukeFretGrid .uke-fret-string").forEach((el) => { el.textContent = letters[Number(el.dataset.ukeRow)] || ""; });
+    $$("#ukeFretGrid .uke-cell").forEach((cell) => {
+      const s = Number(cell.dataset.ukeS);
+      const f = Number(cell.dataset.ukeF);
+      cell.setAttribute("aria-label", f ? `${letters[s]} string, fret ${f}: play the chord` : `${letters[s]} string open: play the chord`);
+    });
+  }
+
+  function setUkeTuneOpen(open) {
+    ukeTuneOpen = !!open;
+    const panel = $("#ukeTunePanel");
+    const toggle = $("#ukeTuneToggle");
+    if (panel) panel.hidden = !ukeTuneOpen;
+    if (toggle) {
+      toggle.setAttribute("aria-expanded", String(ukeTuneOpen));
+      toggle.classList.toggle("is-open", ukeTuneOpen);
+    }
+  }
+
+  // Change the tuning, remember it, repaint the readout and (optionally) play
+  // the new tuning: "strum" for a preset, "string" to hear one changed string.
+  function ukeSetTuning(next, opts) {
+    const options = opts || {};
+    const cleaned = UKE_DEFAULT_TUNING.map((fallback, i) => {
+      const value = Math.round(Number(next && next[i]));
+      return Math.max(UKE_MIDI_MIN, Math.min(UKE_MIDI_MAX, Number.isFinite(value) ? value : fallback));
+    });
+    ukeTuning = cleaned;
+    store.ukeTuning = cleaned.slice();
+    saveStore();
+    updateUkeTuningUI();
+    updateUkeReadout();
+    const status = $("#ukeTuneStatus");
+    if (status && options.status) status.textContent = options.status;
+    if (options.sound === "strum") {
+      audio.unlock();
+      const now = audio.now ? audio.now() : 0;
+      audio.ukeStrum([0, 0, 0, 0], now + 0.012, { openFreqs: ukeTuningFreqs() });
+      for (let k = 0; k < 4; k++) ukePulseString(k, k * 26);
+      setTimeout(updateUkeWake, 160);
+    } else if (options.sound === "string") {
+      const s = Math.max(0, Math.min(3, Number(options.string) || 0));
+      audio.unlock();
+      const now = audio.now ? audio.now() : 0;
+      audio.ukePluck(s, 0, now + 0.012, { openFreqs: ukeTuningFreqs(), gain: 0.66 });
+      ukePulseString(s, 0);
+      setTimeout(updateUkeWake, 160);
+    }
   }
 
   // Wobble a string when it is plucked. delay lets a strum ripple across the four strings.
@@ -1457,14 +1670,14 @@
     const when = options.when === undefined ? now + 0.01 : options.when;
     const delay = Math.max(0, Math.min(120, Math.round((when - now) * 1000)));
     ukePulseString(stringIndex, delay);
-    audio.ukePluck(stringIndex, ukeFrets[stringIndex], when);
+    audio.ukePluck(stringIndex, ukeFrets[stringIndex], when, { openFreqs: ukeTuningFreqs() });
   }
 
   // All four strings strum together in the current fingering.
   function ukePlayChord(up) {
     audio.unlock();
     const now = audio.now ? audio.now() : 0;
-    audio.ukeStrum(ukeFrets.slice(), now + 0.012, { up: !!up });
+    audio.ukeStrum(ukeFrets.slice(), now + 0.012, { up: !!up, openFreqs: ukeTuningFreqs() });
     for (let k = 0; k < 4; k++) {
       const i = up ? 3 - k : k;
       ukePulseString(i, k * 28);
@@ -1540,6 +1753,27 @@
     }
   }
 
+  // A small fret badge floats above the neck under the mouse so the narrow
+  // frets near the body are easy to pick.
+  function updateUkeFretTip(hit) {
+    const tip = $("#ukeFretTip");
+    if (!tip) return;
+    if (!hit) { tip.setAttribute("opacity", "0"); return; }
+    const text = hit.fret > 0 ? `Fret ${hit.fret}` : "Open string";
+    const label = $("#ukeFretTipText");
+    const bg = $("#ukeFretTipBg");
+    const w = Math.max(66, text.length * 8.8 + 24);
+    const centre = hit.fret > 0 ? (UKE_FRET_X[hit.fret - 1] + UKE_FRET_X[hit.fret]) / 2 : 150;
+    const x = Math.max(w / 2 + 8, Math.min(992 - w / 2, centre));
+    if (bg) {
+      bg.setAttribute("x", (-w / 2).toFixed(1));
+      bg.setAttribute("width", w.toFixed(1));
+    }
+    if (label) label.textContent = text;
+    tip.setAttribute("transform", `translate(${x.toFixed(1)} 174)`);
+    tip.setAttribute("opacity", "1");
+  }
+
   // Browsers block sound until the first click or tap. When the room opens
   // without one (a direct #ukulele link, or a mouse-only visit), offer a nudge.
   function updateUkeWake() {
@@ -1580,6 +1814,7 @@
     ukeSwipe = null;
     ukeLastY = null;
     updateUkePick(0, 0, false);
+    updateUkeFretTip(null);
     if (persist) {
       store.ukeMode = ukeMode;
       saveStore();
@@ -1594,8 +1829,12 @@
   }
 
   function initUkulele() {
+    renderUkeNeck();
     renderUkeFretboard();
+    renderUkeTunePanel();
     applyUkeMode(false);
+    updateUkeTuningUI();
+    setUkeTuneOpen(false);
     updateUkeReadout();
     updateUkeWake();
   }
@@ -1615,6 +1854,7 @@
     const p = ukePoint(event);
     if (ukeMode === "desktop") {
       const hit = ukeFretAt(p.x, p.y);
+      updateUkeFretTip(hit);
       if (hit) {
         event.preventDefault();
         ukeSetFret(hit.string, hit.fret, { play: true });
@@ -1651,9 +1891,11 @@
     const r = svg.getBoundingClientRect();
     const inside = event.clientX >= r.left && event.clientX <= r.right && event.clientY >= r.top && event.clientY <= r.bottom;
     updateUkePick(p.x, p.y, inside);
-    if (!inside) { ukeLastY = null; instrument.classList.remove("is-over-fret"); return; }
-    instrument.classList.toggle("is-over-fret", !!ukeFretAt(p.x, p.y));
+    if (!inside) { ukeLastY = null; instrument.classList.remove("is-over-fret"); updateUkeFretTip(null); return; }
+    const overFret = ukeFretAt(p.x, p.y);
+    instrument.classList.toggle("is-over-fret", !!overFret);
     if (event.pointerType && event.pointerType !== "mouse") { ukeLastY = p.y; return; }
+    updateUkeFretTip(overFret);
     if (ukeLastY === null) { ukeLastY = p.y; return; }
     const crossed = ukeCrossings(ukeLastY, p.y);
     ukeLastY = p.y;
@@ -1669,6 +1911,7 @@
     if (ukeMode !== "desktop" || ukeSwipe) return;
     const instrument = $("#ukeInstrument");
     updateUkePick(0, 0, false);
+    updateUkeFretTip(null);
     ukeLastY = null;
     if (instrument) instrument.classList.remove("is-over-fret");
   }
@@ -4735,6 +4978,45 @@
     $("#ukeWake").addEventListener("click", () => {
       audio.unlock();
       setTimeout(updateUkeWake, 240);
+    });
+    $("#ukeTuneToggle").addEventListener("click", () => {
+      setUkeTuneOpen(!ukeTuneOpen);
+      if (ukeTuneOpen) setTimeout(updateUkeWake, 200);
+    });
+    $("#ukeTunePanel").addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && ukeTuneOpen) {
+        setUkeTuneOpen(false);
+        const toggle = $("#ukeTuneToggle");
+        if (toggle) toggle.focus();
+      }
+    });
+    $("#ukeTunePanel").addEventListener("click", (event) => {
+      const presetBtn = event.target.closest("[data-uke-preset]");
+      if (presetBtn) {
+        const preset = UKE_TUNING_PRESETS.find((p) => p.id === presetBtn.dataset.ukePreset);
+        if (preset) ukeSetTuning(preset.midi, { sound: "strum", status: `Tuned to ${preset.name}: ${preset.notes}` });
+        return;
+      }
+      if (event.target.closest("#ukeTuneReset")) {
+        ukeSetTuning(UKE_DEFAULT_TUNING, { sound: "strum", status: "Back to standard tuning, G C E A" });
+        return;
+      }
+      const down = event.target.closest("[data-uke-tune-down]");
+      const up = event.target.closest("[data-uke-tune-up]");
+      if (!down && !up) return;
+      const s = Number((down || up).dataset[down ? "ukeTuneDown" : "ukeTuneUp"]);
+      if (!(s >= 0 && s <= 3)) return;
+      const next = ukeTuning.slice();
+      next[s] = Math.max(UKE_MIDI_MIN, Math.min(UKE_MIDI_MAX, next[s] + (up ? 1 : -1)));
+      if (next[s] === ukeTuning[s]) return;
+      const ord = ["1st", "2nd", "3rd", "4th"];
+      ukeSetTuning(next, { sound: "string", string: s, status: `${ord[s]} string tuned to ${ukeMidiName(next[s])}` });
+      // A stepper that has reached the end of the range disables itself; keep focus on its partner.
+      const again = $(`[data-uke-tune-${up ? "up" : "down"}="${s}"]`);
+      if (again && again.disabled) {
+        const other = $(`[data-uke-tune-${up ? "down" : "up"}="${s}"]`);
+        if (other) other.focus();
+      }
     });
     $("#ukeOpenBtn").addEventListener("click", () => {
       ukeFrets = [0, 0, 0, 0];
