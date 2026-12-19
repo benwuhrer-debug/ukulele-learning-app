@@ -1093,6 +1093,25 @@ h1 .accent {
 .special-family-chip.is-6 { background: #fbe1ea; color: #a63364; }
 .special-family-chip.is-maj7 { background: #e3ecf7; color: #33587f; }
 .special-family-chip.is-9 { background: #ffe7b0; color: #7a4710; }
+.special-family-chip.is-5 { background: #dfe9f2; color: #2f4f6b; }
+.special-family-chip.is-m6 { background: #f8e0e6; color: #8c3b50; }
+.special-family-chip.is-dim7 { background: #f1e1ec; color: #673552; }
+.special-family-chip.is-m7b5 { background: #e9efd3; color: #556321; }
+.special-family-chip.is-aug7 { background: #dbe9f8; color: #2a5687; }
+.special-family-chip.is-mMaj7 { background: #e7e1fa; color: #4a3a8c; }
+.special-family-chip.is-sus2 { background: #d7f1ec; color: #1f665d; }
+.special-family-chip.is-sus4 { background: #f8e6c2; color: #885c10; }
+.special-family-chip.is-7sus2 { background: #f6e0d4; color: #8e4a2b; }
+.special-family-chip.is-7sus4 { background: #dfefd6; color: #3f6531; }
+.special-family-chip.is-m9 { background: #d5ecf4; color: #1e5b73; }
+.special-family-chip.is-maj9 { background: #fbe7b3; color: #7f5708; }
+.special-family-chip.is-11 { background: #f7dcd5; color: #82342a; }
+.special-family-chip.is-m11 { background: #e7e2f7; color: #5a4c9c; }
+.special-family-chip.is-13 { background: #d6eedf; color: #286044; }
+.special-family-chip.is-m13 { background: #f3d9e9; color: #74335d; }
+.special-family-chip.is-add9 { background: #f8e3d1; color: #8c5525; }
+.special-family-chip.is-madd9 { background: #dcecdf; color: #456e4f; }
+.special-family-chip.is-augMaj7 { background: #dfe1f8; color: #33377f; }
 
 .special-family-badge {
   letter-spacing: 0.08em;
@@ -1355,6 +1374,25 @@ h1 .accent {
 .book-shelf.is-6 { --spine: #c8527f; --book-ink: #fff5f9; --book-band: rgba(255, 217, 230, 0.72); }
 .book-shelf.is-maj7 { --spine: #3a669e; --book-ink: #f3f8ff; --book-band: rgba(205, 226, 251, 0.68); }
 .book-shelf.is-9 { --spine: #e6b03a; --book-ink: #3b2505; --book-band: rgba(59, 37, 5, 0.34); }
+.book-shelf.is-5 { --spine: #4f6d8a; --book-ink: #f4f9ff; --book-band: rgba(210, 228, 246, 0.68); }
+.book-shelf.is-m6 { --spine: #b0576c; --book-ink: #fff5f7; --book-band: rgba(255, 220, 228, 0.65); }
+.book-shelf.is-dim7 { --spine: #7d4f74; --book-ink: #fdf4fb; --book-band: rgba(243, 214, 235, 0.68); }
+.book-shelf.is-m7b5 { --spine: #7a8b3a; --book-ink: #fbffe9; --book-band: rgba(228, 238, 188, 0.66); }
+.book-shelf.is-aug7 { --spine: #3f6fa8; --book-ink: #f2f8ff; --book-band: rgba(206, 228, 250, 0.68); }
+.book-shelf.is-mMaj7 { --spine: #6a56b2; --book-ink: #f7f4ff; --book-band: rgba(226, 218, 255, 0.66); }
+.book-shelf.is-sus2 { --spine: #2f8f82; --book-ink: #f2fdfa; --book-band: rgba(196, 240, 230, 0.7); }
+.book-shelf.is-sus4 { --spine: #c28a2c; --book-ink: #2f1e04; --book-band: rgba(60, 38, 8, 0.28); }
+.book-shelf.is-7sus2 { --spine: #bf6e48; --book-ink: #fff6ef; --book-band: rgba(255, 222, 200, 0.68); }
+.book-shelf.is-7sus4 { --spine: #5f8b4a; --book-ink: #f6fff0; --book-band: rgba(214, 238, 200, 0.68); }
+.book-shelf.is-m9 { --spine: #2b7f9e; --book-ink: #f0fbff; --book-band: rgba(194, 234, 246, 0.68); }
+.book-shelf.is-maj9 { --spine: #d99a1e; --book-ink: #352203; --book-band: rgba(58, 37, 4, 0.27); }
+.book-shelf.is-11 { --spine: #a8473b; --book-ink: #fff5f1; --book-band: rgba(255, 214, 204, 0.68); }
+.book-shelf.is-m11 { --spine: #6c5cb0; --book-ink: #fbfaff; --book-band: rgba(224, 218, 250, 0.68); }
+.book-shelf.is-13 { --spine: #397b5a; --book-ink: #f1fdf6; --book-band: rgba(196, 236, 212, 0.68); }
+.book-shelf.is-m13 { --spine: #9a4a7f; --book-ink: #fff3fb; --book-band: rgba(248, 208, 232, 0.66); }
+.book-shelf.is-add9 { --spine: #d68a52; --book-ink: #301a0a; --book-band: rgba(60, 32, 12, 0.25); }
+.book-shelf.is-madd9 { --spine: #6e9a78; --book-ink: #f6fff8; --book-band: rgba(214, 240, 220, 0.68); }
+.book-shelf.is-augMaj7 { --spine: #4a4fa3; --book-ink: #f4f5ff; --book-band: rgba(212, 216, 250, 0.68); }
 
 .shelf-books {
   display: grid;
@@ -1673,6 +1711,25 @@ h1 .accent {
 .picker-chip.is-6 { --chip: #c8527f; --chip-ink: #fff5f9; }
 .picker-chip.is-maj7 { --chip: #3a669e; --chip-ink: #f3f8ff; }
 .picker-chip.is-9 { --chip: #e6b03a; --chip-ink: #3b2505; }
+.picker-chip.is-5 { --chip: #4f6d8a; --chip-ink: #f4f9ff; }
+.picker-chip.is-m6 { --chip: #b0576c; --chip-ink: #fff5f7; }
+.picker-chip.is-dim7 { --chip: #7d4f74; --chip-ink: #fdf4fb; }
+.picker-chip.is-m7b5 { --chip: #7a8b3a; --chip-ink: #fbffe9; }
+.picker-chip.is-aug7 { --chip: #3f6fa8; --chip-ink: #f2f8ff; }
+.picker-chip.is-mMaj7 { --chip: #6a56b2; --chip-ink: #f7f4ff; }
+.picker-chip.is-sus2 { --chip: #2f8f82; --chip-ink: #f2fdfa; }
+.picker-chip.is-sus4 { --chip: #c28a2c; --chip-ink: #2f1e04; }
+.picker-chip.is-7sus2 { --chip: #bf6e48; --chip-ink: #fff6ef; }
+.picker-chip.is-7sus4 { --chip: #5f8b4a; --chip-ink: #f6fff0; }
+.picker-chip.is-m9 { --chip: #2b7f9e; --chip-ink: #f0fbff; }
+.picker-chip.is-maj9 { --chip: #d99a1e; --chip-ink: #352203; }
+.picker-chip.is-11 { --chip: #a8473b; --chip-ink: #fff5f1; }
+.picker-chip.is-m11 { --chip: #6c5cb0; --chip-ink: #fbfaff; }
+.picker-chip.is-13 { --chip: #397b5a; --chip-ink: #f1fdf6; }
+.picker-chip.is-m13 { --chip: #9a4a7f; --chip-ink: #fff3fb; }
+.picker-chip.is-add9 { --chip: #d68a52; --chip-ink: #301a0a; }
+.picker-chip.is-madd9 { --chip: #6e9a78; --chip-ink: #f6fff8; }
+.picker-chip.is-augMaj7 { --chip: #4a4fa3; --chip-ink: #f4f5ff; }
 
 .picker-chip:hover { border-color: var(--chip); color: var(--plum); transform: translateY(-1px); }
 .picker-chip.is-on { background: var(--chip); border-color: var(--chip); color: var(--chip-ink); box-shadow: 0 8px 12px -8px rgba(60, 35, 20, 0.55); }
@@ -7372,8 +7429,23 @@ body.is-main .footer { display: none; }
   .song-filters .filter { flex: 1 1 auto; padding: 7px 10px; }
   .song-hint { flex-basis: 100%; text-align: left; }
 
-  .special-filters { overflow-x: visible; flex-wrap: wrap; }
-  .special-filters .filter { flex: 1 1 auto; padding: 7px 11px; }
+  /* 29 family filters stay on one swipeable line on phones. */
+  .special-library,
+  .special-library-head { min-width: 0; }
+  .special-filters {
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    border-radius: 18px;
+  }
+  .special-filters::-webkit-scrollbar { display: none; }
+  .special-filters .filter { flex: 0 0 auto; padding: 7px 11px; white-space: nowrap; }
   .special-library-head { align-items: stretch; }
   .special-title-row { width: 100%; }
   .special-spotlight { padding: 22px 18px 20px; }

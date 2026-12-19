@@ -103,10 +103,13 @@ UKC.CHORDS = [
   }
 ];
 
-/* ---- Special chords: nine families in all twelve keys (108 shapes) ----
-   Frets are listed G, C, E, A as four digits (0 = open string). The shapes
-   stay in the first seven frets and within a four-fret stretch, and the
-   finger numbers are worked out from the frets below. */
+/* ---- Special chords: 28 families in all twelve keys (336 shapes) ----
+   The first nine are the original shelf; the rest fill in the chord types
+   from UkuTabs' 27-quality chart (plus augMaj7 from Chord Library).
+   Frets are listed G, C, E, A as four digits (0 = open string). Every shape
+   sounds its chord tones, stays within a four-fret stretch and is shown in
+   the low frets wherever the chord allows it; the finger numbers are worked
+   out from the frets below. */
 UKC.SPECIAL_ROOTS = ["C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", "Bb", "B"];
 UKC.SPECIAL_ROOT_NAMES = { C: "C", Db: "D-flat", D: "D", Eb: "E-flat", E: "E", F: "F", Gb: "G-flat", G: "G", Ab: "A-flat", A: "A", Bb: "B-flat", B: "B" };
 
@@ -124,8 +127,8 @@ UKC.SPECIAL_FAMILIES = [
     blurb: "A minor chord with a mellow flat seventh added on top.",
     tip: "Smooth and laid-back. It slips easily into soul, jazz and campfire singalongs." },
   { id: "dim", label: "dim", badge: "Diminished", long: "diminished",
-    blurb: "Four notes stacked in minor thirds: tense and dramatic.",
-    tip: "This is the classic dim shape, and it repeats every few frets, so once you know one you know them all." },
+    blurb: "A minor chord with the fifth lowered: tight, tense and dramatic.",
+    tip: "A restless three-note chord that wants to resolve. It is the engine inside a diminished seventh, so once you spot it you will hear it everywhere." },
   { id: "aug", label: "aug", badge: "Augmented", long: "augmented",
     blurb: "The fifth is raised, so the chord sounds wide-eyed and mysterious.",
     tip: "A curious, dreamlike colour. Hold it for a moment to build a little suspense before the next chord." },
@@ -137,7 +140,64 @@ UKC.SPECIAL_FAMILIES = [
     tip: "Warm and wistful, the sound of bossa nova and slow Sunday mornings." },
   { id: "9", label: "9", badge: "9th", long: "ninth",
     blurb: "A dominant seventh with the ninth stacked on top: funky and full.",
-    tip: "Root, third, flat seventh and ninth on four strings, so not a single finger is wasted." }
+    tip: "Root, third, flat seventh and ninth on four strings, so not a single finger is wasted." },
+  { id: "5", label: "5", badge: "Power chord", long: "power chord",
+    blurb: "Just the root and the fifth: open, hollow and sturdy.",
+    tip: "No third to make it happy or sad, just a strong frame. Great for riffs and a punchy strum." },
+  { id: "m6", label: "m6", badge: "Minor 6th", long: "minor sixth",
+    blurb: "A minor chord with a sweet sixth added on top.",
+    tip: "That extra sixth gives a vintage, spy-film glow. Try it at the end of a sad line for a little smile." },
+  { id: "dim7", label: "dim7", badge: "Diminished 7th", long: "diminished seventh",
+    blurb: "Four minor thirds stacked in a row: dramatic and symmetrical.",
+    tip: "Diminished sevenths repeat every three frets, so one shape covers four names. Use it as a tense bridge into the next chord." },
+  { id: "m7b5", label: "m7b5", badge: "Half-diminished", long: "half-diminished seventh",
+    blurb: "A minor seventh with the fifth lowered: smoky and uncertain.",
+    tip: "Jazz's favourite half-diminished colour. It usually leads up to a major chord, so let it show the way." },
+  { id: "aug7", label: "aug7", badge: "Augmented 7th", long: "augmented seventh",
+    blurb: "An augmented triad with a flat seventh: wide-eyed and bluesy.",
+    tip: "The raised fifth makes it swell and the flat seventh gives it grit. It loves to slide into a minor chord." },
+  { id: "mMaj7", label: "mMaj7", badge: "Minor-major 7th", long: "minor-major seventh",
+    blurb: "A minor chord with a major seventh: velvet and mysterious.",
+    tip: "A spy-film chord. The major seventh floats above the minor third for a classy, slightly uneasy shine." },
+  { id: "sus2", label: "sus2", badge: "Suspended 2nd", long: "suspended second",
+    blurb: "The third is swapped for the second: open and airy.",
+    tip: "Neither happy nor sad, just floating. It pairs beautifully with a major chord as a gentle pause before home." },
+  { id: "sus4", label: "sus4", badge: "Suspended 4th", long: "suspended fourth",
+    blurb: "The third is swapped for the fourth: bright and expectant.",
+    tip: "It wants to fall back to the major chord. A classic way to build a little suspense before landing." },
+  { id: "7sus2", label: "7sus2", badge: "7 suspended 2nd", long: "dominant seventh suspended second",
+    blurb: "A suspended second chord with a flat seventh: cool and spacey.",
+    tip: "It has the funk of a seventh and the openness of a sus chord, with no third to pick a mood. Try it before a minor chord." },
+  { id: "7sus4", label: "7sus4", badge: "7 suspended 4th", long: "dominant seventh suspended fourth",
+    blurb: "A suspended fourth chord with a flat seventh: earthy and soulful.",
+    tip: "A staple of soul and gospel. It resolves beautifully down to a major chord." },
+  { id: "m9", label: "m9", badge: "Minor 9th", long: "minor ninth",
+    blurb: "A minor seventh with the ninth on top: rich and wistful.",
+    tip: "Smooth and moody. The ninth adds a wistful glow that makes minor progressions feel like late-night films." },
+  { id: "maj9", label: "maj9", badge: "Major 9th", long: "major ninth",
+    blurb: "A major seventh with the ninth on top: warm and dreamy.",
+    tip: "Jazzy but soft, the sound of a slow sunrise. Let the top notes ring and four strings will sound much bigger." },
+  { id: "11", label: "11", badge: "11th", long: "eleventh",
+    blurb: "A dominant chord with the third, eleventh and flat seventh stacked up.",
+    tip: "Big, open and a little bittersweet. Play it where a dominant chord could use some extra colour." },
+  { id: "m11", label: "m11", badge: "Minor 11th", long: "minor eleventh",
+    blurb: "A minor chord coloured with the eleventh and a flat seventh.",
+    tip: "A softer, misty cousin of the minor seventh. Leave the fifth out and the eleventh shines." },
+  { id: "13", label: "13", badge: "13th", long: "thirteenth",
+    blurb: "A dominant seventh with the thirteenth on top: full and funky.",
+    tip: "The thirteenth gives it a smooth, grown-up sparkle. Jazz, funk and bossa nova all lean on this one." },
+  { id: "m13", label: "m13", badge: "Minor 13th", long: "minor thirteenth",
+    blurb: "A minor chord with the thirteenth and a flat seventh: sultry and smooth.",
+    tip: "Dark and suave. The thirteenth adds sophistication to a minor chord, a favourite of jazz ballads." },
+  { id: "add9", label: "add9", badge: "Add 9", long: "added ninth",
+    blurb: "A major chord with an added ninth: bright and bell-like.",
+    tip: "Not a seventh in sight: just a major chord with a shimmer on top. It makes simple pop progressions sound polished." },
+  { id: "madd9", label: "madd9", badge: "Minor add 9", long: "minor added ninth",
+    blurb: "A minor chord with an added ninth: tender and wistful.",
+    tip: "A sad chord with a silver lining. The ninth adds height without losing the minor ache." },
+  { id: "augMaj7", label: "augMaj7", badge: "Augmented major 7th", long: "augmented major seventh",
+    blurb: "An augmented triad with a major seventh: shimmering and mysterious.",
+    tip: "A rare, dreamlike colour that floats between keys. Hold it at the end of a phrase and let it hang in the air." }
 ];
 
 (function () {
@@ -147,11 +207,31 @@ UKC.SPECIAL_FAMILIES = [
     "7":   ["0001", "1112", "2223", "0334", "1202", "2310", "3424", "0212", "1023", "0100", "1211", "2322"],
     m:     ["0333", "1104", "2210", "3321", "0402", "1013", "2120", "0231", "1342", "2000", "3111", "4222"],
     m7:    ["3333", "1102", "2213", "3324", "0202", "1313", "2420", "0211", "1322", "0000", "1111", "2222"],
-    dim:   ["2323", "0101", "1212", "2323", "0101", "1212", "2323", "0101", "1212", "2323", "0101", "1212"],
+    dim:   ["5323", "0404", "1215", "2320", "0401", "1512", "2020", "0131", "4242", "5350", "3101", "4212"],
     aug:   ["1003", "2110", "3221", "0332", "1003", "2110", "3221", "0332", "1003", "2110", "3221", "0332"],
     "6":   ["0000", "1111", "2222", "0333", "1102", "2210", "3321", "0202", "1013", "2120", "0211", "1322"],
     maj7:  ["0002", "1113", "2224", "0335", "1302", "2410", "3524", "0222", "1033", "1100", "3210", "3322"],
-    "9":   ["3203", "4314", "5425", "0314", "7647", "0310", "1421", "4530", "1021", "2132", "3243", "4354"]
+    "9":   ["3203", "4314", "5425", "0314", "7647", "0310", "1421", "4530", "1021", "2132", "3243", "4354"],
+    // Added from UkuTabs' 27 chord types (and augMaj7 from Chord Library), all twelve keys.
+    "5":   ["0033", "1144", "2250", "3366", "4402", "5013", "6624", "0235", "8846", "2400", "3511", "4622"],
+    m6:    ["2333", "1101", "2212", "3323", "0102", "1213", "2324", "0201", "1312", "2423", "0111", "1222"],
+    dim7:  ["2323", "0101", "1212", "2323", "0101", "1212", "2323", "0101", "1212", "2323", "0101", "1212"],
+    m7b5:  ["3323", "0102", "1213", "2324", "0201", "1312", "2423", "0111", "1222", "2333", "1101", "2212"],
+    aug7:  ["1001", "2112", "3223", "4334", "1203", "2314", "3605", "0312", "1423", "0110", "1221", "4330"],
+    mMaj7: ["4333", "1103", "2214", "3325", "0302", "1413", "2524", "0221", "0342", "1000", "2111", "3222"],
+    sus2:  ["0233", "1344", "2200", "3311", "4422", "0013", "1124", "0230", "1341", "4400", "3011", "4122"],
+    sus4:  ["0013", "1124", "0230", "1341", "4400", "3011", "4122", "0233", "1344", "2200", "3311", "4422"],
+    "7sus2": ["3233", "4344", "2203", "3314", "4425", "0313", "1424", "0210", "1321", "4430", "1011", "2122"],
+    "7sus4": ["0011", "1122", "2233", "3344", "2202", "3313", "4424", "0213", "1324", "0200", "1311", "4420"],
+    m9:    ["5266", "4304", "5505", "6526", "0425", "0546", "1420", "3530", "3642", "4030", "3044", "4155"],
+    maj9:  ["4203", "5314", "6605", "0315", "8809", "0410", "1521", "4630", "1031", "4140", "3055", "4364"],
+    "11":  ["3413", "4524", "0223", "0344", "1200", "3310", "3422", "0012", "1123", "2234", "3345", "4300"],
+    m11:   ["3313", "4424", "0213", "1324", "0200", "1311", "4420", "0011", "1122", "2233", "3344", "2202"],
+    "13":  ["3000", "3112", "4223", "5334", "1204", "2315", "3606", "0412", "1523", "0120", "1231", "4340"],
+    m13:   ["3353", "3102", "4213", "5324", "0204", "1315", "2606", "0411", "1522", "0020", "1131", "4240"],
+    add9:  ["0203", "1314", "2425", "0311", "1422", "0010", "1121", "2232", "3343", "2102", "3213", "4324"],
+    madd9: ["5335", "1304", "2505", "3526", "0422", "0543", "1120", "3230", "3342", "2002", "3113", "4224"],
+    augMaj7: ["1002", "2113", "3224", "4335", "1303", "2504", "3525", "0322", "0443", "1110", "3220", "3332"]
   };
 
   // Friendly finger numbers (1 index, 2 middle, 3 ring, 4 pinky) from frets.

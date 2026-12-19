@@ -112,7 +112,7 @@
     easy: false,            // Easy mode (Advanced panel only): every belt open, every level short, slow, Am C G F and lenient
     focusBelt: null,        // belt picked in Advanced access or Easy mode (0..19), or null for the first unearned one
     specialView: "shelf",   // Special tab display: "shelf" (books on shelves) or "cards" (chord cards)
-    specialPick: null,      // Special chords picked for the shelf: null = all 108, or an array of chord ids
+    specialPick: null,      // Special chords picked for the shelf: null = every special chord, or an array of chord ids
     ukeMode: "desktop",     // Ukulele room controls: "desktop" (mouse) or "mobile" (swipe and tap the fretboard)
     ukeTuning: UKE_DEFAULT_TUNING.slice(), // Ukulele room tuning: MIDI note for each string, G C E A order
     tier: 0,                // current belt run: 0 normal, 1 Very Hard, 2 Master Hard
@@ -287,7 +287,7 @@
       if (pathComplete) tier = 2;
       if (tier >= 1 && !pathComplete) ukePoints = Math.max(ukePoints, VERY_HARD_POINT);
       if (tier === 2) ukePoints = Math.max(ukePoints, MASTER_HARD_POINT);
-      // Chords picked for the Special shelf. Missing or all 108 means the full shelf.
+      // Chords picked for the Special shelf. Missing or every chord means the full shelf.
       let specialPick = null;
       if (Array.isArray(parsed.specialPick)) {
         const kept = new Set(parsed.specialPick.filter((id) => specialById[id]));
@@ -392,7 +392,11 @@
     // neck start at their base fret, show four frets, and mark the position
     // ("3fr") on the left, the way a chord book does.
     const base = Math.max(1, Number(chord.baseFret) || 1);
-    const rows = base > 1 ? 4 : 5;
+    // Most shapes fit in four rows further up the neck; a shape with a
+    // four-fret reach gets a fifth row so no dot is ever pushed into the
+    // wrong fret. Low-position shapes always show frets 1 to 5.
+    const topFret = Math.max.apply(null, chord.frets.concat([base + 3]));
+    const rows = base > 1 ? Math.max(4, topFret - base + 1) : 5;
     const bottomY = nutY + rows * gap;
     const height = labels ? 158 : 146;
     const parts = [];
@@ -903,7 +907,7 @@
   }
 
   /* ------------------------------------------------------------------ SPECIAL view */
-  // A reference shelf of 108 extra chords: nine families in all twelve keys.
+  // A reference shelf of 336 extra chords: 28 families in all twelve keys.
   // It has its own selection and filter, separate from the 22-chord library
   // and the belt path.
 
@@ -911,7 +915,7 @@
   let selectedSpecial = "C";
   let specialView = store.specialView === "cards" ? "cards" : "shelf";
 
-  // Chords picked for the shelf, in shelf order. null in the store means all 108.
+  // Chords picked for the shelf, in shelf order. null in the store means every chord.
   function specialPickedIds() {
     if (!Array.isArray(store.specialPick)) return SPECIAL_CHORDS.map((c) => c.id);
     const kept = new Set(store.specialPick);
@@ -1067,7 +1071,7 @@
     const heading = hasAny ? `No${label} chords on your shelf` : "Your shelf is empty";
     const copy = hasAny
       ? `You have ${plural(pickedCount, "chord")} on your shelf, just none from this family. Pick a few here or jump back to everything you kept.`
-      : "There are no chords on your shelf right now. Open Customise to pick the ones you want, or bring all 108 back.";
+      : `There are no chords on your shelf right now. Open Customise to pick the ones you want, or bring all ${SPECIAL_CHORDS.length} back.`;
     const second = hasAny
       ? `<button class="btn btn-ghost" type="button" data-special-show-all>Show my shelf</button>`
       : `<button class="btn btn-ghost" type="button" data-special-reset-pick>Show all ${SPECIAL_CHORDS.length}</button>`;
@@ -1269,8 +1273,8 @@
     focusQuietly(back);
   }
 
-  // Save the draft as the shelf: fewer than 108 chords becomes a custom set,
-  // all 108 clears the custom set so the full shelf is back.
+  // Save the draft as the shelf: fewer than every chord becomes a custom set,
+  // all of them clears the custom set so the full shelf is back.
   function applySpecialPick() {
     const dialog = $("#specialDialog");
     if (!specialPickDraft || !dialog || dialog.hidden) return;
@@ -1292,7 +1296,7 @@
         : `All ${SPECIAL_CHORDS.length} chords are back on your shelf.`);
   }
 
-  // Empty-state shortcut: put all 108 chords back on the shelf.
+  // Empty-state shortcut: put every special chord back on the shelf.
   function resetSpecialPick() {
     if (!Array.isArray(store.specialPick)) return;
     store.specialPick = null;
@@ -1410,8 +1414,8 @@
     return NOTE_SCALE[(((ukeTuning[stringIndex] || 0) + fret) % 12 + 12) % 12];
   }
 
-  // Every named shape the app knows (the 22 library chords first, then the 108
-  // special chords) that the 25-fret board can make. byFrets reads tunings
+  // Every named shape the app knows (the 22 library chords first, then all
+  // the special chords) that the 25-fret board can make. byFrets reads tunings
   // with the standard note names; byPitch finds the chord a fingering really
   // sounds in any other tuning, so a C shape in D tuning is named D.
   function ukeShapeIndex() {
